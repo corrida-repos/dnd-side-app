@@ -3,7 +3,7 @@ import * as E from './engine';
 import { createDefaultState, newCharacter } from './defaults';
 import type { State } from './types';
 import { getState, importState, undo } from './store';
-import { MECHANICS, TIERS, closestTier, matchTier, tierPreset } from '../rules/detailTiers';
+import { ADVANCED_TIER, MECHANICS, TIERS, closestTier, matchTier, tierPreset } from '../rules/detailTiers';
 
 const ctx = (v = 0.5): E.Ctx => ({ rng: () => v });
 
@@ -20,13 +20,44 @@ function fresh(patch: (s: State) => void = () => {}): State {
 }
 
 describe('levels of detail', () => {
-  it('ranks every rule once, and each tier includes everything below it', () => {
+  it('ranks every rule once, and the original preset progression stays cumulative', () => {
     expect(new Set(MECHANICS.map((m) => m.key)).size).toBe(MECHANICS.length);
-    for (const t of TIERS.slice(1)) {
-      const lower = tierPreset((t.id - 1) as 1 | 2 | 3 | 4);
+    const originalTiers = TIERS.filter((t) => t.id !== ADVANCED_TIER);
+    for (const [index, t] of originalTiers.slice(1).entries()) {
+      const lower = tierPreset(originalTiers[index].id);
       const here = tierPreset(t.id);
       for (const m of MECHANICS) if (lower[m.key]) expect(here[m.key]).toBe(true);
     }
+  });
+
+  it('puts Advanced between Complete and Gritty and enables player options across sources', () => {
+    expect(TIERS.map((t) => t.name)).toEqual(['Light', 'Complete', 'Advanced', 'Gritty', 'Hardcore', 'Brutal']);
+    const s = E.setDetailTier(fresh(), ctx(), ADVANCED_TIER);
+    const complete = tierPreset(2);
+    for (const { key } of MECHANICS) if (complete[key]) expect(s.settings[key]).toBe(true);
+    expect(s.settings).toMatchObject({
+      fireWarmsCamp: true, batchCrafting: true, fallbackNavigator: true, workWhileMarching: true,
+      physicalTraining: true, armsTraining: true, taming: true, campArt: true, mapCommissionWork: true,
+      appraiseCrafts: true, appraiseByEye: true, improvised: true, piety: true, pathsToPower: true,
+      sidekicks: true, coldGear2014: true, runningBusiness: true, downtimeOutcomes: true,
+      rawFoodRisk: false, fireLightingCheck: false, sleepDeprivation: false, variantEncumbrance: false,
+      heavyClothing2014: false, sleepInArmorPenalty: false, gearWear: false, lingeringInjuries: false,
+    });
+    expect(matchTier(s.settings)).toBe(ADVANCED_TIER);
+    expect(s.log.at(-1)?.text).toMatch(/Advanced/);
+    s.settings.sidekicks = false;
+    expect(matchTier(s.settings)).toBeNull();
+    expect(closestTier(s.settings)).toEqual({ tier: ADVANCED_TIER, differences: 1 });
+  });
+
+  it('applies the legacy cold-weather gear protection in play', () => {
+    const s = fresh((d) => {
+      d.weather = { ...d.weather, high: -10, low: -20 };
+      d.characters.push(newCharacter({ name: 'B', coldWeatherGear: true }));
+    });
+    const advanced = E.setDetailTier(s, ctx(), ADVANCED_TIER);
+    const after = E.advance(advanced, ctx(0), 60);
+    expect(after.characters.map((c) => c.exhaustion)).toEqual([1, 0]);
   });
 
   it('keeps injuries, madness and gear wear for Brutal, the hardest tier', () => {

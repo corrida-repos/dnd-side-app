@@ -1,8 +1,9 @@
 import type { Settings } from '../state/types';
 import { FACILITY_BOOKS } from './bastion';
 
-/** Light includes 5.5e player options. Complete adds 5.5e checks, costs and tracking. Higher tiers add legacy and table rules. */
-export type TierId = 1 | 2 | 3 | 4 | 5;
+/** Keep the existing preset IDs stable while placing Advanced between Complete and Gritty. */
+export const ADVANCED_TIER = 2.5;
+export type TierId = 1 | 2 | typeof ADVANCED_TIER | 3 | 4 | 5;
 
 export interface Tier {
   id: TierId;
@@ -25,6 +26,12 @@ export const TIERS: Tier[] = [
     name: 'Complete',
     tagline: 'Adds 5.5e requirements for survival, travel, carrying gear and paying costs.',
     load: 'Log meals and supplies, pay expenses, and roll saves and checks as conditions call for them.',
+  },
+  {
+    id: ADVANCED_TIER,
+    name: 'Advanced',
+    tagline: 'Complete plus player options and protections from published and table rules.',
+    load: 'Use campfire and cold-weather gear protection, sidekicks, training, batch crafting and more.',
   },
   {
     id: 3,
@@ -59,6 +66,8 @@ export type Mechanic = {
   area: MechanicArea;
   label: string;
   cost: string;
+  /** Include this player option or protection in Advanced, regardless of its usual tier or source. */
+  advanced?: true;
 } & (
   | { source: PublishedSource; tier: 1 | 2 }
   | { source: OtherSource; tier: 3 | 4 | 5 }
@@ -85,18 +94,18 @@ export const MECHANICS: Mechanic[] = [
   // ---- Gritty: legacy and table rules.
   { key: 'townOpeningHours', tier: 3, area: 'Money', source: 'Table rule', label: 'Shops, banks and temples close at dusk', cost: 'Visit during daylight. Inns and taverns stay open.' },
   { key: 'deathSavesResolve', tier: 3, area: 'Rest', source: 'Table rule', label: 'Time can’t pass while someone is dying: their death saves roll at once', cost: 'Saves work: skipping time never leaves a character stuck at 0 HP waiting for rolls.' },
-  { key: 'fireWarmsCamp', tier: 3, area: 'Camp', source: 'Table rule', label: 'A lit campfire protects the camp from extreme cold', cost: 'Saves work: no hourly cold saves at a camp with a fire.' },
-  { key: 'workWhileMarching', tier: 3, area: 'Downtime', source: 'Table rule', label: 'Crafters who are only marching keep working on hand-held projects (not at a fast pace) at half rate; writers only at a slow pace, keeping concentration', cost: 'Saves time: travel days still move hand-held work along, logged with each leg.' },
-  { key: 'batchCrafting', tier: 3, area: 'Downtime', source: 'Table rule', label: 'Cheap items are crafted in batches: 20 days of Rations take one workday, not twenty', cost: 'Saves work: one project for a stack of arrows, torches or rations.' },
+  { key: 'fireWarmsCamp', advanced: true, tier: 3, area: 'Camp', source: 'Table rule', label: 'A lit campfire protects the camp from extreme cold', cost: 'Saves work: no hourly cold saves at a camp with a fire.' },
+  { key: 'workWhileMarching', advanced: true, tier: 3, area: 'Downtime', source: 'Table rule', label: 'Crafters who are only marching keep working on hand-held projects (not at a fast pace) at half rate; writers only at a slow pace, keeping concentration', cost: 'Saves time: travel days still move hand-held work along, logged with each leg.' },
+  { key: 'batchCrafting', advanced: true, tier: 3, area: 'Downtime', source: 'Table rule', label: 'Cheap items are crafted in batches: 20 days of Rations take one workday, not twenty', cost: 'Saves work: one project for a stack of arrows, torches or rations.' },
   { key: 'roadAmbushes', tier: 3, area: 'Travel', source: 'Table rule', label: 'Some hostile encounters on foot begin with a trap', cost: 'Resolve trap detection and any restraint before initiative.' },
-  { key: 'fallbackNavigator', tier: 3, area: 'Travel', source: 'Table rule', label: 'With no navigator able to act, the best Survival in the party finds the way', cost: 'Saves work: travel never stalls for want of a navigator.' },
-  { key: 'physicalTraining', tier: 3, area: 'Downtime', source: 'Table rule', label: 'Train Strength, Dexterity or Constitution during downtime, alone or with a professional trainer', cost: 'Track workdays for one physical ability per character at a time.' },
-  { key: 'armsTraining', tier: 3, area: 'Downtime', source: 'Table rule', label: 'Armor training and weapon proficiency can be learned in downtime: 5 to 20 workweeks at 25 GP a week, Light before Medium before Heavy', cost: 'One more downtime activity to choose; nothing to track once it starts.' },
-  { key: 'sidekicks', tier: 3, area: 'Party', source: "Tasha's", label: 'Sidekicks: hire or befriend a co-adventurer (CR 1/2 or lower) with the Expert, Spellcaster or Warrior class, levelling with the party', cost: 'One more character to run; levels, Hit Points and features are handled for you.' },
-  { key: 'taming', tier: 3, area: 'Party', source: 'Table rule', label: 'Tame wild Beasts and Monstrosities of Intelligence 5 or lower with Animal Handling', cost: 'Track daily attempts and progress for each creature being tamed.' },
+  { key: 'fallbackNavigator', advanced: true, tier: 3, area: 'Travel', source: 'Table rule', label: 'With no navigator able to act, the best Survival in the party finds the way', cost: 'Saves work: travel never stalls for want of a navigator.' },
+  { key: 'physicalTraining', advanced: true, tier: 3, area: 'Downtime', source: 'Table rule', label: 'Train Strength, Dexterity or Constitution during downtime, alone or with a professional trainer', cost: 'Track workdays for one physical ability per character at a time.' },
+  { key: 'armsTraining', advanced: true, tier: 3, area: 'Downtime', source: 'Table rule', label: 'Armor training and weapon proficiency can be learned in downtime: 5 to 20 workweeks at 25 GP a week, Light before Medium before Heavy', cost: 'One more downtime activity to choose; nothing to track once it starts.' },
+  { key: 'sidekicks', advanced: true, tier: 3, area: 'Party', source: "Tasha's", label: 'Sidekicks: hire or befriend a co-adventurer (CR 1/2 or lower) with the Expert, Spellcaster or Warrior class, levelling with the party', cost: 'One more character to run; levels, Hit Points and features are handled for you.' },
+  { key: 'taming', advanced: true, tier: 3, area: 'Party', source: 'Table rule', label: 'Tame wild Beasts and Monstrosities of Intelligence 5 or lower with Animal Handling', cost: 'Track daily attempts and progress for each creature being tamed.' },
   { key: 'variantEncumbrance', tier: 3, area: 'Gear', source: 'Table rule', label: 'Encumbered over 5 × Strength, Heavily Encumbered over 10 × Strength', cost: 'Speed and Disadvantage penalties kick in long before capacity, so every pound counts.' },
-  { key: 'mapCommissionWork', tier: 3, area: 'Money', source: 'Table rule', label: 'Mapmakers commission copies of regional maps', cost: 'Take an order, find or chart its route, then draft and deliver a copy.' },
-  { key: 'campArt', tier: 3, area: 'Camp', source: 'Table rule', label: 'Create and share art on the road or at camp', cost: 'Track hours of work and optionally award a one-use morale bonus.' },
+  { key: 'mapCommissionWork', advanced: true, tier: 3, area: 'Money', source: 'Table rule', label: 'Mapmakers commission copies of regional maps', cost: 'Take an order, find or chart its route, then draft and deliver a copy.' },
+  { key: 'campArt', advanced: true, tier: 3, area: 'Camp', source: 'Table rule', label: 'Create and share art on the road or at camp', cost: 'Track hours of work and optionally award a one-use morale bonus.' },
   { key: 'fireLightingCheck', tier: 3, area: 'Camp', source: 'Table rule', label: 'Lighting a campfire takes a Wisdom (Survival) check', cost: 'A roll every camp, more in wet or windy weather, plus fuel to gather.' },
   { key: 'coldNights', tier: 3, area: 'Weather', source: 'Table rule', label: 'Cold nights: sleeping out without warm cover risks Exhaustion', cost: 'A save on waking after any cold night unless everyone has a bedroll, blanket or fire.' },
   { key: 'rawFoodRisk', tier: 3, area: 'Survival', source: 'Table rule', label: 'Raw food can make you sick', cost: 'Foraged and hunted food has to be cooked, or it means a save.' },
@@ -110,22 +119,22 @@ export const MECHANICS: Mechanic[] = [
   { key: 'stormsAtSea', tier: 3, area: 'Travel', source: 'Table rule', label: 'Storms at sea: a DC 15 Wisdom (Survival) check or half the day’s sailing is lost', cost: 'A check on each stormy sailing day.' },
   { key: 'lifestyleRisks', tier: 3, area: 'Money', source: 'Table rule', label: 'Lifestyle risks in town: foul city water, rats, vermin, gangs, the watch and sleeping rough for the Squalid and Wretched; theft and attention for others', cost: 'A daily save and several weekly rolls for anyone living Squalid or Wretched, and the Wretched face the weather. They can lead to Sewer Plague, Cackle Fever or Sight Rot.' },
   { key: 'debtDropsLifestyle', tier: 3, area: 'Money', source: 'Table rule', label: 'A character in debt drops to a cheaper lifestyle each day they can’t pay', cost: 'Lifestyles to keep an eye on when purses run dry.' },
-  { key: 'downtimeOutcomes', tier: 3, area: 'Downtime', source: "Xanathar's", label: 'Downtime activities roll their outcomes and complications', cost: 'Each finished activity brings results, complications and sometimes a rival’s move to play out.' },
-  { key: 'runningBusiness', tier: 3, area: 'Downtime', source: '2014 DMG', label: 'Running a business as a downtime activity', cost: 'Upkeep and profit rolls for every business the party owns.' },
+  { key: 'downtimeOutcomes', advanced: true, tier: 3, area: 'Downtime', source: "Xanathar's", label: 'Downtime activities roll their outcomes and complications', cost: 'Each finished activity brings results, complications and sometimes a rival’s move to play out.' },
+  { key: 'runningBusiness', advanced: true, tier: 3, area: 'Downtime', source: '2014 DMG', label: 'Running a business as a downtime activity', cost: 'Upkeep and profit rolls for every business the party owns.' },
   { key: 'prestigeRules', tier: 3, area: 'World', source: 'Table rule', label: 'Marks of Prestige carry obligations: land brings income and trouble, titles must be lived up to, and neglect costs the grantor’s trust', cost: 'A monthly roll for each parcel of land and a check on each title holder’s lifestyle.' },
   { key: 'regionDailyRoll', tier: 3, area: 'World', source: 'Table rule', label: 'Supernatural regions roll their table each dawn', cost: 'A daily roll and its effect while in a supernatural region.' },
-  { key: 'appraiseCrafts', tier: 3, area: 'Money', source: 'Table rule', label: 'Jeweler’s Tools also value jewelry; History values art objects at DC 15', cost: 'More appraisal rolls before selling treasure.' },
-  { key: 'improvised', tier: 3, area: 'Gear', source: 'Table rule', label: 'Improvised attempts without the right tool: DC +5, twice as long', cost: 'More checks become possible without the proper kit, each slower and harder.' },
+  { key: 'appraiseCrafts', advanced: true, tier: 3, area: 'Money', source: 'Table rule', label: 'Jeweler’s Tools also value jewelry; History values art objects at DC 15', cost: 'More appraisal rolls before selling treasure.' },
+  { key: 'improvised', advanced: true, tier: 3, area: 'Gear', source: 'Table rule', label: 'Improvised attempts without the right tool: DC +5, twice as long', cost: 'More checks become possible without the proper kit, each slower and harder.' },
   { key: 'duesAndTaxes', tier: 3, area: 'Money', source: 'Table rule', label: 'Taxes, tithes, rent and guild dues are charged when due; unpaid ones become debts', cost: 'Recurring charges to set up and pay.' },
   { key: 'notoriety', tier: 3, area: 'World', source: 'Table rule', label: 'Crimes raise heat with the law in a place; the watch may recognise the party there; heat cools week by week', cost: 'A daily recognition roll while in a place where the party is wanted.' },
   { key: 'contactsFade', tier: 3, area: 'World', source: 'Table rule', label: 'Friendly contacts cool after 60 days without word, and won’t do a second favor within 30 days', cost: 'Letters and visits to keep contacts warm.' },
-  { key: 'piety', tier: 3, area: 'World', source: 'Table rule', label: 'Piety: deeds, offerings and temple service raise a character’s standing with their god; neglect and sins lower it, and below 0 the god turns away', cost: 'Deeds to award after sessions; a check every 60 days for neglect.' },
-  { key: 'pathsToPower', tier: 3, area: 'World', source: 'Table rule', label: 'Paths to power: court and guild ranks rise by petition or award, with monthly duties, titles and land for nobles and better business rolls for guild masters', cost: 'Petitions to roll and a monthly duty check for each character with a rank.' },
+  { key: 'piety', advanced: true, tier: 3, area: 'World', source: 'Table rule', label: 'Piety: deeds, offerings and temple service raise a character’s standing with their god; neglect and sins lower it, and below 0 the god turns away', cost: 'Deeds to award after sessions; a check every 60 days for neglect.' },
+  { key: 'pathsToPower', advanced: true, tier: 3, area: 'World', source: 'Table rule', label: 'Paths to power: court and guild ranks rise by petition or award, with monthly duties, titles and land for nobles and better business rolls for guild masters', cost: 'Petitions to roll and a monthly duty check for each character with a rank.' },
   { key: 'newsTravels', tier: 3, area: 'World', source: 'Table rule', label: 'News of distant events reaches the party only as fast as word travels', cost: 'Nothing to roll: news simply arrives later.' },
-  { key: 'appraiseByEye', tier: 3, area: 'Money', source: 'Table rule', label: 'Anyone can judge a valuable’s worth by eye at DC 20', cost: 'More appraisal rolls before selling treasure.' },
+  { key: 'appraiseByEye', advanced: true, tier: 3, area: 'Money', source: 'Table rule', label: 'Anyone can judge a valuable’s worth by eye at DC 20', cost: 'More appraisal rolls before selling treasure.' },
 
   // ---- Hardcore: additional rule variants and finer bookkeeping.
-  { key: 'coldGear2014', tier: 4, area: 'Weather', source: '2014 rule', label: 'Cold weather gear protects against extreme cold', cost: 'Check who has cold weather gear before rolling cold saves.' },
+  { key: 'coldGear2014', advanced: true, tier: 4, area: 'Weather', source: '2014 rule', label: 'Cold weather gear protects against extreme cold', cost: 'Check who has cold weather gear before rolling cold saves.' },
   { key: 'heavyClothing2014', tier: 4, area: 'Weather', source: '2014 rule', label: 'Heavy clothing gives Disadvantage on extreme heat saves', cost: 'Check clothing as well as armor when rolling heat saves.' },
   { key: 'climateAdjustedPrecip', tier: 4, area: 'Weather', source: 'Table rule', label: 'Adjust daily precipitation rolls for climate', cost: 'The app adjusts the weather roll for drier deserts and wetter jungles.' },
   { key: 'weatherDamage', tier: 4, area: 'Combat', source: 'Table rule', label: 'Weather favors or hinders some damage types (+1 or −1 per die)', cost: 'A modifier to work out on damage rolls all through combat.' },
@@ -163,9 +172,13 @@ export const ON_DEMAND: string[] = [
   'Hirelings, mounts, vehicles and storage',
 ];
 
+function mechanicEnabled(mechanic: Mechanic, tier: TierId): boolean {
+  return mechanic.tier <= tier || (tier === ADVANCED_TIER && mechanic.advanced === true);
+}
+
 /** The switches and supplemental facility catalog included at this tier. */
 export function tierPreset(tier: TierId): Pick<Settings, SwitchKey | 'facilityBooks'> {
-  const switches = Object.fromEntries(MECHANICS.map((m) => [m.key, m.tier <= tier])) as Pick<Settings, SwitchKey>;
+  const switches = Object.fromEntries(MECHANICS.map((m) => [m.key, mechanicEnabled(m, tier)])) as Pick<Settings, SwitchKey>;
   return { ...switches, facilityBooks: [...FACILITY_BOOKS] };
 }
 
@@ -175,7 +188,7 @@ export function applyTier(settings: Settings, tier: TierId): void {
 }
 
 function tierDifferences(settings: Settings, tier: TierId): number {
-  const switches = MECHANICS.filter((m) => !!settings[m.key] !== (m.tier <= tier)).length;
+  const switches = MECHANICS.filter((m) => !!settings[m.key] !== mechanicEnabled(m, tier)).length;
   const books = settings.facilityBooks ?? FACILITY_BOOKS;
   const supplementalFacilities = FACILITY_BOOKS.filter((book) => !books.includes(book)).length;
   return switches + supplementalFacilities;

@@ -31,15 +31,16 @@ A setback moves future operations without erasing what the enemy has already ach
 
 ## Levels of detail
 
-**Settings → Level of detail** offers five cumulative presets. Light includes supported 5.5e player options. Complete adds 5.5e requirements and consequences. The three higher levels add increasingly involved legacy and table rules.
+**Settings → Level of detail** offers six presets. Light includes supported 5.5e player options. Complete adds 5.5e requirements and consequences. Advanced builds on Complete with selected player options and protections across published and homebrew rules. Gritty, Hardcore and Brutal add progressively more simulation rules.
 
 | Tier | What it adds |
 | --- | --- |
 | **1. Light** | Core tracking for the clock, rests, weather and timers, plus Circle Magic and Bastion facilities from the 2024 DMG, *Forgotten Realms: Heroes of Faerûn*, and *Eberron: Forge of the Artificer*. |
 | **2. Complete** | Food and water, extreme weather saves, forced marches, navigation checks, encounters, carrying capacity, coin weight, tent capacity, expenses, spell components and consumable gear. |
-| **3. Gritty** (new games start here) | Campfire protection, unsafe food and water, weapon and armor training, legacy sidekicks and downtime complications. |
-| **4. Hardcore** | Weather modifiers to damage rolls, stricter appraisals and penalties for sleeping in armor. |
-| **5. Brutal** | Lingering injuries, madness, and wear on gear and ships. |
+| **3. Advanced** | Campfire and cold-weather gear protection, fallback navigation, crafting on the march, batch crafting, camp art, map commissions, appraisal and improvised tool options, training, taming, sidekicks, businesses, downtime outcomes, Piety, and court and guild advancement. |
+| **4. Gritty** (new games start here) | Campfire protection, unsafe food and water, weapon and armor training, legacy sidekicks and downtime complications. Cold-weather gear protection is available in Advanced and from Hardcore onward. |
+| **5. Hardcore** | Weather modifiers to damage rolls, stricter appraisals and penalties for sleeping in armor. |
+| **6. Brutal** | Lingering injuries, madness, and wear on gear and ships. |
 
 You can undo a preset change or adjust individual switches. Encounter book selections, numeric thresholds and DM choices such as allowing extra crafting helpers are campaign settings. Bastions, crafting, diseases, poisons and hunting are available when the table uses them.
 

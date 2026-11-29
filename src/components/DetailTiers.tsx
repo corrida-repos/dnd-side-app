@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useGame, edit, dispatch } from '../state/store';
 import * as E from '../state/engine';
-import { ALWAYS_ON, MECHANICS, ON_DEMAND, TIERS, closestTier, matchTier, tierName, type SwitchKey } from '../rules/detailTiers';
+import { ADVANCED_TIER, ALWAYS_ON, MECHANICS, ON_DEMAND, TIERS, closestTier, matchTier, tierName, type SwitchKey } from '../rules/detailTiers';
 import { FACILITY_BOOK_LABEL, FACILITY_BOOKS } from '../rules/bastion';
 import type { Settings } from '../state/types';
 import { Card, Num, Toggle, Rule } from './common';
@@ -65,10 +65,10 @@ export function DetailCard() {
   return (
     <Card title="Level of detail" className="span-all">
       <Rule>
-        Each preset includes the rules from the levels below it. Pick a preset, then adjust individual rules below. You can undo a preset change.
+        Advanced adds player options and protections to Complete. Gritty, Hardcore and Brutal add progressively more simulation rules. Pick a preset, then adjust individual rules below. You can undo a preset change.
       </Rule>
       <div className="tier-picker" role="radiogroup" aria-label="Level of detail">
-        {TIERS.map((t) => (
+        {TIERS.map((t, index) => (
           <button
             key={t.id}
             role="radio"
@@ -77,7 +77,7 @@ export function DetailCard() {
             onClick={() => current !== t.id && dispatch((st, c) => E.setDetailTier(st, c, t.id), `the ${t.name} level of detail`)}
           >
             <b>
-              {t.id}. {t.name}
+              {index + 1}. {t.name}
             </b>
             <span>{t.tagline}</span>
             <small>{t.load}</small>
@@ -96,19 +96,20 @@ export function DetailCard() {
         )}{' '}
         <span className="muted">“Roll saving throws for me” (Rules options) keeps any tier quick.</span>
       </p>
-      {TIERS.map((t) => (
+      {TIERS.map((t, index) => (
         <section key={t.id} className="tier-group">
           <h3>
-            Tier {t.id} · {t.name}
+            Tier {index + 1} · {t.name}
           </h3>
           <ul className="plain tier-list">
-            {MECHANICS.filter((m) => m.tier === t.id).map((m) => {
+            {MECHANICS.filter((m) => t.id === ADVANCED_TIER ? m.advanced : m.tier === t.id && !m.advanced).map((m) => {
               const x = ex[m.key];
               const on = !!s.settings[m.key];
               return (
                 <li key={m.key} className={on ? '' : 'tier-off'}>
                   <Toggle checked={on} onChange={(v) => set(m.key, v)} label={m.label} />
                   <span className="pill pill-info">{m.source}</span>
+                  {m.advanced && <div className="small muted">Also included from {tierName(m.tier)} onward.</div>}
                   <div className="small muted tier-cost">{m.cost}</div>
                   {on && x?.inline && <div className="form-row">{x.inline}</div>}
                   {x?.more && (
