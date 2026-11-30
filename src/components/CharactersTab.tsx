@@ -1,3 +1,4 @@
+import { AdventureStateCard } from './AdventureState';
 import { useGame } from '../state/store';
 import { isCaster } from '../rules/spells';
 import { Card } from './common';
@@ -57,6 +58,7 @@ export function CharactersTab() {
             </h2>
           )}
           <div className="grid wide">
+            {want('sheet') && <AdventureStateCard character={c} />}
             {want('gear') && <GearCard c={c} />}
             {want('sheet') && <CharacterCard c={c} />}
             {want('spells') && casts(c) && <MorningCard c={c} />}

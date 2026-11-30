@@ -6,7 +6,7 @@ import { BRELAND, BRELAND_ROUTES, nextDeparture, type BrelishLocality } from '..
 import { audibleDistance, LOCK_DC, LOCK_MINUTES, monsterBehavior, NOISE, UNDERWATER_DISTANCE, type LockDetails, type Noise } from '../rules/exploration';
 import { rollBastionTreasure, rollTreasure, type TreasureItem, type TreasureRequest } from '../rules/treasure';
 import { fightOrFlightText, type Disposition, type FightOrFlight, openingPositionText, type OpeningPosition, type TacticalCondition, type TacticalResult, type TacticalVitals } from '../rules/butler';
-import type { CampaignDeadline, LadderPos, TameTarget, ActiveEffect, Activity, CharacterSpell, InventoryItem, LogEntry, NpcLoyalty, NpcWagePayment, Ritual, Stash, VehicleDetails, Bastion, Business, Character, FacilityWork, Obstacle, Rival, Debt, Mark, Faction, ExhaustionCause, Facility, JourneyStage, MagicItem, Pace, PendingSave, Project, Recruit, SaveKind, Size, State, Tone } from './types';
+import type { CampaignDeadline, LadderPos, TameTarget, ActiveEffect, Activity, AdventureState, CharacterSpell, InventoryItem, LogEntry, NpcLoyalty, NpcWagePayment, Ritual, Stash, VehicleDetails, Bastion, Business, Character, FacilityWork, Obstacle, Rival, Debt, Mark, Faction, ExhaustionCause, Facility, JourneyStage, MagicItem, Pace, PendingSave, Project, Recruit, SaveKind, Size, State, Tone } from './types';
 import { BASIC_BUILD, BASTION_TURN_DAYS, defaultSize, ENLARGE, rollBastionEvent, SIZE_LABEL, SPECIAL_FACILITIES, type FacilitySize } from '../rules/bastion';
 import { d20, die, combineModes, rollDice, rollExpr, signed, type Rng, type RollMode } from '../rules/dice';
 import { dateFromIndex, formatClock, formatDate, formatDuration, lightAt, sunriseMinutes } from '../rules/calendar';
@@ -219,6 +219,14 @@ function act<A extends unknown[]>(fn: (d: State, ctx: Ctx, ...args: A) => void) 
     return d;
   };
 }
+
+/** Change the management view without advancing time or resolving an encounter. */
+export const setAdventureState = act((d, _ctx, next: AdventureState | undefined, charId?: string) => {
+  const target = charId === undefined ? d : charById(d, charId);
+  if (!target) return;
+  if (next === undefined) delete target.adventureState;
+  else target.adventureState = next;
+});
 
 // ---------------------------------------------------------------- weather
 

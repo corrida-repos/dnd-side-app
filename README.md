@@ -17,6 +17,12 @@ A control bar stays on screen on every tab: the time, +10 minutes, +1 hour, +4 h
 
 **Player checklists** (Party section, and a summary on the Dashboard) list, per player, the conditions they're suffering with what fixes each one (Exhaustion by cause, poison, disease, curses, jail, low HP, overloaded packs, the penalty after being raised) and upkeep that has real consequences if ignored (food and water today, rations and waterskin running low, unsafe water, no warm cover for a cold night, spells left unprepared, an attuned item out of reach, ammunition to recover or running out, fading charms, debts, finished downtime). Inventory that needs dealing with is flagged too: overfilled containers, an extradimensional container packed inside another (which destroys both), prepared spells whose costly component isn't carried, a spent Reliquary talisman, and (DM only) an attuned item that is secretly cursed. Chores with no game effect are left out. A player view hides DM-only secrets, and each list can be copied to send to that player.
 
+## Adventure state
+
+Use **Dashboard → Party adventure state** to bring up shortcuts for Travel, Combat, Stationary in nature, or Stationary in town. The automatic default follows the settlement setting and switches to Combat during an active encounter handoff. Choose Travel when the party sets out, or Combat when starting a fight outside the app. In **Characters → Status & sheet**, each character can follow the party or select their own state for a split scene. HP, inventory, spells, checklists, and effects are available in every state.
+
+These settings organize management tools. Existing location, time, and rules controls still determine how actions are resolved. For the rules behind the shortcuts, see [2024 PHB Chapter 1](https://5e.tools/book.html#xphb,1), [2024 PHB Lifestyle Expenses](https://5e.tools/book.html#xphb,6,lifestyle%20expenses,0), and [2024 DMG Settlements](https://5e.tools/book.html#xdmg,2,settlements,0).
+
 ## Downtime and campaign deadlines
 
 Schedule a deadline in **World → Campaign deadlines** with a public warning, an optional private note, and an optional rival. Linked rivals advance on that schedule during downtime and travel. For example, the last ferry might leave while the party is still crafting. **Downtime → Projects → Plan a downtime skip** previews the target date, estimated upkeep, which selected projects could finish, and Bastion turns due. **More time** can also advance directly to the next decision.

@@ -41,6 +41,8 @@ export type ClassName = CasterClass | 'Barbarian' | 'Fighter' | 'Monk' | 'Rogue'
 export type Shelter = 'none' | 'tent' | 'building' | 'cave';
 export type Abundance = 'abundant' | 'limited' | 'scarce';
 export type Pace = 'fast' | 'normal' | 'slow';
+export type AdventureState = 'travel' | 'combat' | 'nature' | 'town';
+
 export type Activity = 'camp' | 'rest' | 'travel' | 'work';
 export type Tone = 'info' | 'warn' | 'bad' | 'good';
 /** What caused each Exhaustion level. */
@@ -295,6 +297,8 @@ export interface SidekickInfo {
 
 export interface Character {
   id: string;
+  /** Management view for a character away from the party's current scene. */
+  adventureState?: AdventureState;
   /** Mounts and animals use the same survival rules but skip spells, tasks and watches. */
   kind: 'pc' | 'mount';
   name: string;
@@ -1451,6 +1455,8 @@ export interface State {
    * no lifestyle charge; they buy meals and rent rooms as they go. Undefined means day to day.
    */
   townMode?: 'downtime' | 'active';
+  /** Management view for the party. Defaults to the current location and encounter. */
+  adventureState?: AdventureState;
   hirelings: Hireling[];
   rituals: Ritual[];
   factions: Faction[];
