@@ -4,6 +4,7 @@ import { dispatch, edit, useGame } from '../state/store';
 import { absNow, applyTacticalResult, decideFightOrFlight, dismissTacticalEncounter, selectTacticalEncounter, setInfluencedEncounterAlly, tacticalResultProblem } from '../state/engine';
 import { formatClock, formatDate } from '../rules/calendar';
 import { Card, Select, Toggle } from './common';
+import { butlerParticipantExclusions, queueButlerEncounter, setButlerParticipantSelection } from './butlerTransfer';
 
 function download(text: string, name: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -22,13 +23,12 @@ export function ButlerHandoff() {
   const [selection, setSelection] = useState<{ id: string; excluded: string[] }>();
   const snapshots = s.encounterHandoffs?.filter((entry) => !s.resolvedTacticalEncounters?.includes(entry.encounterId)) ?? [];
   const snapshot = snapshots.find((entry) => entry.encounterId === snapshotId) ?? snapshots[0];
-  const excluded = selection?.id === encounter?.id ? selection?.excluded ?? [] : [];
+  const excluded = selection?.id === encounter?.id ? selection?.excluded ?? [] : butlerParticipantExclusions(encounter?.id);
   const exported = encounter?.participants.filter((p) => !excluded.includes(p.id)) ?? [];
   const [notice, setNotice] = useState('');
   const [disposition, setDisposition] = useState<Disposition>();
   const [result, setResult] = useState<TacticalResult>();
   const currentResult = result?.encounterId === encounter?.id ? result : undefined;
-  const problem = currentResult && tacticalResultProblem(s, currentResult);
   const json = encounter ? JSON.stringify({ ...encounter, participants: exported }, null, 2) : '';
   const preview = (input: string) => {
     setNotice('');
@@ -71,8 +71,11 @@ export function ButlerHandoff() {
           <summary>Review participants</summary>
           {encounter.participants.map((p) => <div className="form-row" key={p.id}>
             <Toggle checked={!excluded.includes(p.id)} label={p.name + (p.surprised ? ' (surprised)' : '') + (p.roadNetRestrained ? ' (restrained by net)' : '')}
-              onChange={(included) => setSelection({ id: encounter.id, excluded: included
-                ? excluded.filter((id) => id !== p.id) : [...excluded, p.id] })} />
+              onChange={(included) => {
+                const next = included ? excluded.filter((id) => id !== p.id) : [...excluded, p.id];
+                setButlerParticipantSelection(encounter.id, next);
+                setSelection({ id: encounter.id, excluded: next });
+              }} />
             {p.openingPosition && <span className="small">{openingPositionText(p.openingPosition)}</span>}
             {p.side === 'encounter' && <Toggle checked={!!p.influencedAlly} label={`${p.name} agreed to fight alongside the party`}
               onChange={(allied) => dispatch((d, c) => setInfluencedEncounterAlly(d, c, encounter.id, p.id, allied))} />}
@@ -82,6 +85,10 @@ export function ButlerHandoff() {
         {!!s.tacticalRemainingMinutes && <p className="small">Paused with {s.tacticalRemainingMinutes} minutes left. Choose how to continue after the encounter.</p>}
         {encounter.at !== absNow(s) && <p className="small">The campaign clock has moved. Record this encounter’s outcome manually.</p>}
         <div className="btn-row">
+          <button className="primary" disabled={!exported.length} onClick={() => {
+            queueButlerEncounter(encounter.id, json);
+            setNotice('Encounter ready for five minutes. Switch to the linked Owlbear scene, or click Receive from Life Manager in Butler’s D&D Life Manager panel.');
+          }}>Send to Owlbear Rodeo</button>
           <button disabled={!exported.length} onClick={() => download(json, `encounter-${encounter.id}.json`)}>Download encounter</button>
           <button disabled={!exported.length} onClick={async () => {
             try { await navigator.clipboard.writeText(json); setNotice('Encounter copied.'); }
@@ -108,25 +115,46 @@ export function ButlerHandoff() {
         <textarea aria-label="Butler result JSON" placeholder="Or paste Butler’s result JSON" value={text}
           onChange={(event) => { setText(event.target.value); setResult(undefined); }} />
         <button onClick={() => preview(text)} disabled={!text.trim()}>Review result</button>
-        {currentResult && <div>
-          <p>{currentResult.elapsedSeconds} seconds elapsed. {currentResult.disposition}</p>
-          <ul>{currentResult.participants.map(({ id, vitals }) => {
-            const p = encounter.participants.find((member) => member.id === id);
-            return <li key={id}>{p?.name}: {p?.vitals?.hp ?? '?'} → {vitals.hp}/{vitals.maxHp} HP, {vitals.tempHp} temporary HP,
-              {' '}{vitals.status}. {vitals.conditions.map((condition) => condition.label || condition.key).join(', ')}
-              {!p?.vitals && ' Review this participant manually.'}</li>;
-          })}</ul>
-          {problem ? <p role="alert">{problem}</p> : <button onClick={() => {
-            dispatch((d, c) => applyTacticalResult(d, c, currentResult));
-            setResult(undefined); setText(''); setNotice('Encounter result applied.');
-          }}>Apply result</button>}
-        </div>}
+        {currentResult && <ButlerResultDetails result={currentResult} onApplied={() => {
+          setResult(undefined);
+          setText('');
+          setNotice('Encounter result applied.');
+        }} />}
       </>}
       {notice && <p role="status">{notice}</p>}
     </Card>
   );
 }
 
+
+export function IncomingButlerResult({ result, onDismiss }: { result: TacticalResult; onDismiss: () => void }) {
+  return (
+    <Card title="Encounter result from Owlbear">
+      <ButlerResultDetails result={result} onApplied={onDismiss} />
+      <button className="ghost" onClick={onDismiss}>Dismiss</button>
+    </Card>
+  );
+}
+
+function ButlerResultDetails({ result, onApplied }: { result: TacticalResult; onApplied: () => void }) {
+  const s = useGame();
+  const problem = tacticalResultProblem(s, result);
+  return (
+    <div>
+      <p>{s.tacticalEncounter?.title} · {result.elapsedSeconds} seconds elapsed. {result.disposition}</p>
+      <ul>{result.participants.map(({ id, vitals }) => {
+        const participant = s.tacticalEncounter?.participants.find((member) => member.id === id);
+        return <li key={id}>{participant?.name}: {participant?.vitals?.hp ?? '?'} → {vitals.hp}/{vitals.maxHp} HP, {vitals.tempHp} temporary HP,
+          {' '}{vitals.status}. {vitals.conditions.map((condition) => condition.label || condition.key).join(', ')}
+          {!participant?.vitals && ' Review this participant manually.'}</li>;
+      })}</ul>
+      {problem ? <p role="alert">{problem}</p> : <button className="primary" onClick={() => {
+        dispatch((state, ctx) => applyTacticalResult(state, ctx, result));
+        onApplied();
+      }}>Apply result</button>}
+    </div>
+  );
+}
 
 function FightOrFlightReview({ encounter, onResolve }: { encounter: TacticalEncounter; onResolve: (outcome: Disposition) => void }) {
   const opponents = encounter.participants.filter((p) => p.side === 'encounter' && !p.influencedAlly);

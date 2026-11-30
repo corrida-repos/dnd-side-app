@@ -304,7 +304,17 @@ export function parseDdbCharacter(raw: unknown): DdbImport {
 }
 
 /** Accept the character service's single-sheet JSON or Encounter Butler's party export. */
-export function parseDdbImport(raw: unknown): { campaign?: string; characters: DdbImport[] } {
+export interface DdbSnapshot {
+  campaignId?: number;
+  fetchedAt?: number;
+}
+
+export interface DdbImportPreview extends DdbSnapshot {
+  campaign?: string;
+  characters: DdbImport[];
+}
+
+export function parseDdbImport(raw: unknown): DdbImportPreview {
   const root = obj(raw);
   if (root.schema !== 'owlbear-butler/ddb-export@1') return { characters: [parseDdbCharacter(raw)] };
 
@@ -321,7 +331,15 @@ export function parseDdbImport(raw: unknown): { campaign?: string; characters: D
     ids.add(id);
     return parseDdbCharacter(entry);
   });
-  return { campaign: str(obj(root.campaign).name), characters };
+  const campaign = obj(root.campaign);
+  const id = num(campaign.id);
+  const fetchedAt = Date.parse(str(root.fetchedAt));
+  return {
+    campaign: str(campaign.name),
+    campaignId: Number.isSafeInteger(id) && id > 0 ? id : undefined,
+    fetchedAt: Number.isFinite(fetchedAt) ? fetchedAt : undefined,
+    characters,
+  };
 }
 
 /** The link to open in a browser to get a public character's JSON. */

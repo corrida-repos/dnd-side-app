@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useGame, dispatch, undo, undoLabel, useVersion } from './state/store';
+import { useGame, dispatch, getState, undo, undoLabel, useVersion } from './state/store';
 import { attentionItems } from './components/attention';
 import * as E from './state/engine';
 import { formatClock, formatDate, formatDuration } from './rules/calendar';
@@ -24,6 +24,11 @@ import { Num } from './components/common';
 import { TimeAdvancePreview } from './components/CampaignDeadlines';
 import { JumpBar } from './components/JumpBar';
 import { CharactersTab } from './components/CharactersTab';
+import { IncomingDdbReview } from './components/DdbImport';
+import { butlerParticipantExclusions, listenForButlerTransfer } from './components/butlerTransfer';
+import { parseDdbImport, type DdbImportPreview } from './rules/ddb';
+import { parseTacticalResult, type TacticalResult } from './rules/butler';
+import { IncomingButlerResult } from './components/ButlerHandoff';
 import { SHEET_ALIASES, setSection } from './components/focus';
 
 const TABS = [
@@ -185,6 +190,44 @@ function DmBar({ onAttention }: { onAttention: () => void }) {
 export function App() {
   const s = useGame();
   const [tab, setTab] = useState<TabId>(readTab);
+  const [ddbTransfer, setDdbTransfer] = useState<{ id: string; preview: DdbImportPreview }>();
+  const [butlerResult, setButlerResult] = useState<TacticalResult>();
+  const [butlerLinked, setButlerLinked] = useState(false);
+  useEffect(() => {
+    const automaticCampaigns = new Map<number, number>();
+    return listenForButlerTransfer((id, payload, automatic) => {
+      let campaign = payload.data;
+      if (payload.kind === 'result') {
+        if (typeof payload.data !== 'string') throw new Error('Invalid encounter result.');
+        const result = parseTacticalResult(payload.data);
+        const state = getState();
+        if (state.tacticalEncounter?.id === result.encounterId && !state.appliedTacticalResults?.includes(result.id)) {
+          setDdbTransfer(undefined);
+          setButlerResult(result);
+          window.scrollTo(0, 0);
+          return;
+        }
+        if (!payload.campaign) return;
+        campaign = payload.campaign;
+      }
+      const preview = parseDdbImport(campaign);
+      if (preview.campaign === undefined || preview.campaignId === undefined || preview.fetchedAt === undefined) {
+        throw new Error('The handoff needs a dated campaign export. Refresh the campaign in Butler.');
+      }
+      if (automatic) {
+        if (getState().tacticalEncounter || (automaticCampaigns.get(preview.campaignId) ?? -Infinity) >= preview.fetchedAt) return;
+        automaticCampaigns.set(preview.campaignId, preview.fetchedAt);
+      }
+      setDdbTransfer({ id: automatic ? `${id}:${preview.campaignId}:${preview.fetchedAt}` : id, preview });
+      window.scrollTo(0, 0);
+    }, () => {
+      const encounter = getState().tacticalEncounter;
+      if (!encounter) return;
+      const excluded = butlerParticipantExclusions(encounter.id);
+      const participants = encounter.participants.filter((p) => !excluded.includes(p.id));
+      if (participants.length) return { id: encounter.id, json: JSON.stringify({ ...encounter, participants }) };
+    }, setButlerLinked);
+  }, []);
   useEffect(
     () =>
       onGoTo((t) => {
@@ -245,6 +288,7 @@ export function App() {
           </span>
         </div>
         <div className="status">
+          {butlerLinked && <span className="status-item good-text">Butler linked</span>}
           <span className="status-item">{formatDate(s.calendar, s.startYear, s.dayIndex)}</span>
           <span className={`status-item ${t <= 0 ? 'cold' : t >= 100 ? 'hot' : ''}`}>
             <b>{t}°F</b> {weatherSummary(s.weather, t)}
@@ -292,6 +336,8 @@ export function App() {
       </nav>
       {tab !== 'ways' && <JumpBar root={mainRef} tab={tab} />}
       <main ref={mainRef}>
+        {butlerResult && <IncomingButlerResult result={butlerResult} onDismiss={() => setButlerResult(undefined)} />}
+        {ddbTransfer && <IncomingDdbReview key={ddbTransfer.id} preview={ddbTransfer.preview} onDismiss={() => setDdbTransfer(undefined)} />}
         {s.tacticalEncounter && tab !== 'encounters' && <div className="btn-row">
           <button onClick={() => setTab('encounters')}>Review encounter · {s.tacticalEncounter.title}</button>
         </div>}

@@ -1406,6 +1406,8 @@ export interface NewsItem {
 }
 
 export interface State {
+  /** Most recent applied D&D Beyond export time, by Beyond campaign ID. */
+  ddbCampaignRefreshes?: Record<number, number>;
   setting?: 'eberron';
   campaignId?: string;
   encounterHandoffs?: EncounterHandoff[];

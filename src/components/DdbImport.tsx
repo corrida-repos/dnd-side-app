@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { dispatch, useGame } from '../state/store';
 import * as E from '../state/engine';
-import { ddbJsonUrl, parseDdbImport } from '../rules/ddb';
+import { ddbJsonUrl, parseDdbImport, type DdbImportPreview } from '../rules/ddb';
 import { fmtPurse } from '../rules/coins';
 import { Card, Text, Toggle, Rule } from './common';
 
@@ -9,9 +9,8 @@ export function DdbImportCard() {
   const s = useGame();
   const [link, setLink] = useState('');
   const [text, setText] = useState('');
-  const [preview, setPreview] = useState<ReturnType<typeof parseDdbImport> | null>(null);
+  const [preview, setPreview] = useState<DdbImportPreview | null>(null);
   const [error, setError] = useState('');
-  const [parts, setParts] = useState<E.DdbParts>({ stats: true, inventory: true, spells: true, resources: true, conditions: false });
   const fileRef = useRef<HTMLInputElement>(null);
   const url = ddbJsonUrl(link);
   const synced = s.characters.filter((c) => c.ddbId);
@@ -26,13 +25,10 @@ export function DdbImportCard() {
     }
   };
 
-  const campaign = preview?.campaign;
-  const first = preview?.characters[0];
-
   return (
     <Card title="Import from D&D Beyond">
       <p className="small">
-        DMing a campaign? On the campaign page, run the <b>Copy party for Encounter Butler</b> bookmark. Paste the export below or upload the downloaded JSON file.{' '}
+        Send campaign sheets directly from Encounter Butler with <b>Send to Life Manager</b>. You can also paste an export or upload a downloaded JSON file.{' '}
         <a href="https://github.com/corrida-repos/owlbear-rodeo-butler/blob/main/docs/USAGE.md#sync-a-dd-beyond-party" target="_blank" rel="noreferrer">Bookmark setup</a>
       </p>
       <details>
@@ -83,40 +79,10 @@ export function DdbImportCard() {
         />
       </div>
       {error && <p className="small bad-text">{error}</p>}
-      {preview && (
-        <div className="calc small">
-          {campaign !== undefined && <h3>{campaign || 'Campaign export'} · {preview.characters.length} sheets</h3>}
-          <ul className="plain">
-            {preview.characters.map((sheet) => (
-              <li key={sheet.ddbId}>
-                <b>{sheet.name}</b> · {sheet.className} {sheet.level} · {sheet.size} · {sheet.hp}/{sheet.maxHp} HP · {fmtPurse(sheet.purse)} ·{' '}
-                {sheet.inventory.length} inventory lines, {sheet.items.length} magic items, {sheet.spells.length} spells, {sheet.resources.length} resources
-                {sheet.warnings.map((warning) => <div key={warning} className="warn-text">{warning}</div>)}
-              </li>
-            ))}
-          </ul>
-          {campaign !== undefined && <p>Campaign imports match existing sheets by D&amp;D Beyond ID. Shared party inventory stays in D&amp;D Beyond.</p>}
-          <div className="chips">
-            <Toggle checked={parts.stats} onChange={(v) => setParts({ ...parts, stats: v })} label="Stats, HP and senses" />
-            <Toggle checked={parts.inventory} onChange={(v) => setParts({ ...parts, inventory: v })} label="Inventory, containers, coins and magic items" />
-            <Toggle checked={parts.spells} onChange={(v) => setParts({ ...parts, spells: v })} label="Spells" />
-            <Toggle checked={parts.resources} onChange={(v) => setParts({ ...parts, resources: v })} label="Spell slots and limited uses" />
-            <Toggle checked={parts.conditions} onChange={(v) => setParts({ ...parts, conditions: v })} label="Exhaustion and death saves" />
-          </div>
-          <button
-            className="primary"
-            onClick={() => {
-              dispatch((st, cx) => campaign !== undefined
-                ? E.importDdbParty(st, cx, preview.characters, parts)
-                : E.importDdb(st, cx, preview.characters[0], parts));
-              setPreview(null);
-              setText('');
-            }}
-          >
-            {campaign !== undefined ? 'Sync campaign sheets' : `${first && E.ddbImportTarget(s, first) ? 'Sync' : 'Add'} ${first?.name}`}
-          </button>
-        </div>
-      )}
+      {preview && <DdbReview preview={preview} onApplied={() => {
+        setPreview(null);
+        setText('');
+      }} />}
       {synced.length > 0 && (
         <p className="small muted">
           Synced: {synced.map((c) => `${c.name} (${c.ddbSyncedAt ?? 'earlier'})`).join(', ')}. Import again any time to update them; food, water, item knowledge and history stay as they are.
@@ -126,5 +92,90 @@ export function DdbImportCard() {
         Sync brings sheet data into this browser. Review the selected fields before applying an update, since imported HP, coins, and resources can replace values you tracked here.
       </Rule>
     </Card>
+  );
+}
+
+const DDB_PARTS = {
+  stats: 'Stats, HP and senses',
+  inventory: 'Inventory, containers, coins and magic items',
+  spells: 'Spells',
+  resources: 'Spell slots and limited uses',
+  conditions: 'Exhaustion and death saves',
+} satisfies Record<keyof E.DdbParts, string>;
+const DDB_GROUPS = Object.keys(DDB_PARTS) as (keyof E.DdbParts)[];
+
+export function IncomingDdbReview({ preview, onDismiss }: { preview: DdbImportPreview; onDismiss: () => void }) {
+  const [applied, setApplied] = useState(false);
+  return (
+    <Card title="D&D Beyond campaign refresh">
+      {applied ? (
+        <div className="btn-row">
+          <span role="status">Campaign sheets refreshed.</span>
+          <button className="small" onClick={onDismiss}>Done</button>
+        </div>
+      ) : <DdbReview preview={preview} onApplied={() => setApplied(true)} onDismiss={onDismiss} />}
+    </Card>
+  );
+}
+
+function DdbReview({ preview, onApplied, onDismiss }: { preview: DdbImportPreview; onApplied: () => void; onDismiss?: () => void }) {
+  const s = useGame();
+  const [parts, setParts] = useState<E.DdbParts>({ stats: true, inventory: true, spells: true, resources: true, conditions: false });
+  const campaign = preview.campaign !== undefined;
+  const first = preview.characters[0];
+  const comparison = useMemo(() => campaign ? E.previewDdbParty(s, preview.characters, parts, preview) : undefined, [s, preview, parts, campaign]);
+  const changes = comparison?.rows.filter((row) => row.isNew || row.changes.length);
+  const displayed = changes ? changes.map((row) => row.sheet) : preview.characters;
+
+  return (
+    <div className="calc small">
+      {campaign && <h3>{preview.campaign || 'Campaign export'} · {preview.characters.length} sheets</h3>}
+      {preview.fetchedAt !== undefined && <p>Fetched {new Date(preview.fetchedAt).toLocaleString()}</p>}
+      {comparison?.stale ? (
+        <p className="bad-text" role="alert">A newer export for this campaign was already applied. Refresh the campaign in Butler.</p>
+      ) : (
+        <>
+          {changes && (
+            <p role="status">
+              {changes.length ? `${changes.length} to refresh · ${preview.characters.length - changes.length} unchanged` : 'Selected fields already match D&D Beyond.'}
+            </p>
+          )}
+          <ul className="plain">
+            {displayed.map((sheet, index) => {
+              const row = changes?.[index];
+              return (
+                <li key={sheet.ddbId}>
+                  <b>{sheet.name}</b> · {sheet.className} {sheet.level} · {sheet.size} · {sheet.hp}/{sheet.maxHp} HP · {fmtPurse(sheet.purse)} ·{' '}
+                  {sheet.inventory.length} inventory lines, {sheet.items.length} magic items, {sheet.spells.length} spells, {sheet.resources.length} resources
+                  {row && <div>{row.isNew ? 'New character' : row.changes.map((group) => group === 'name' ? 'Name' : DDB_PARTS[group]).join(' · ')}</div>}
+                  {sheet.warnings.map((warning) => <div key={warning} className="warn-text">{warning}</div>)}
+                </li>
+              );
+            })}
+          </ul>
+          {campaign && <p>D&amp;D Beyond values replace selected fields. Shared party inventory stays in D&amp;D Beyond.</p>}
+          <div className="chips">
+            {DDB_GROUPS.map((group) => (
+              <Toggle key={group} checked={parts[group]} onChange={(value) => setParts((current) => ({ ...current, [group]: value }))} label={DDB_PARTS[group]} />
+            ))}
+          </div>
+        </>
+      )}
+      <div className="btn-row">
+        <button
+          className="primary"
+          disabled={comparison?.stale || changes?.length === 0}
+          onClick={() => {
+            dispatch((st, cx) => campaign
+              ? E.importDdbParty(st, cx, preview.characters, parts, preview)
+              : E.importDdb(st, cx, first, parts), campaign ? 'the D&D Beyond campaign refresh' : undefined);
+            onApplied();
+          }}
+        >
+          {campaign ? 'Apply refresh' : `${E.ddbImportTarget(s, first) ? 'Sync' : 'Add'} ${first.name}`}
+        </button>
+        {onDismiss && <button className="ghost" onClick={onDismiss}>Dismiss</button>}
+      </div>
+    </div>
   );
 }

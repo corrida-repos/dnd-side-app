@@ -50,7 +50,7 @@ import { addCoins, COIN_GP, coinCount, coinsFor, emptyPurse, exchange, fmtPurse,
 import { canTravelAboard, detectContainer, transportMode, TRANSPORT_STATUSES } from '../rules/containers';
 import { FIRE_DAMAGE, RAT_BITE_DAMAGE, RELAXATION_NEEDS, SHAKEDOWN_DAMAGE, SHAKEDOWN_GP, SHAKEDOWN_RIVAL_ODDS, SHUNNED_AFTER_DAYS, SPOILED_FOOD_DC, TAINTED_POTION_ODDS, WATCH_FINE, WATCH_JAIL_DAYS, WEEKLY_ODDS, WRETCHED_STRESS, isLowLife } from '../rules/lowLife';
 import { BOILING_POT, CHARCOAL_WORDS, FRICTION_LIGHT_MINUTES, HIDE_WATERSKIN, LEAN_TO, BEDDING, MAKESHIFT_DC, MAKESHIFT_TORCH, POTS, POT_ALARM_DC, SNARE, SNARE_LINE, TINDERBOX, VINE_CORD, isBareback, leanToDC, ABILITY_LABEL, INK, INK_PAGES, PAPER, PERFUME, PERFUME_MINUTES, SIGNAL_WHISTLE, carriesTool, liquidCapacity, toolNamed, SPYGLASS, ALARM_LINE, ALARM_MINUTES, BELL, DIG_BY_HAND, DIG_LABEL, GATHER_MINUTES, HUNTING_TRAP, SCATTERABLE, SHOVEL, SHOVEL_MINUTES, STABLING_GP_PER_DAY, TENT, TENT_SLEEPS, TRAP_CATCH_ON, TRAP_MEAT_DICE, TRAP_SAVE_DC, needsExoticSaddle, type DigKind, MAGNIFYING_GLASS, hasSkill, proficientWith, abilityScore, PACKS, RATIONS, WATERSKIN, WATERSKIN_PINTS, packNamed, FUEL_LABEL, FUEL_MATCH, HEALERS_KIT, HEALERS_KIT_USES, OIL_MINUTES, VESSEL_MATCH, fuelFor, isHooded, isOilLight } from '../rules/gear';
-import type { DdbImport } from '../rules/ddb';
+import type { DdbImport, DdbSnapshot } from '../rules/ddb';
 import { MEAL_GP, MEALS_PER_DAY, FEED_GP_PER_DAY, HIRELING_WAGE, magicItemValue, fmtGp, LIFESTYLE_GP, LIFESTYLE_LABEL, type MountPreset, type Lifestyle } from '../rules/money';
 import { STABLE_WAKE_DIE, STABILIZE_DC } from '../rules/upkeep';
 import { PHYSICAL_ABILITIES, PHYSICAL_TRAINING_CAP, physicalTrainingCourse, physicalTrainingScore, type PhysicalAbility } from '../rules/physicalTraining';
@@ -8318,20 +8318,59 @@ export function ddbImportTarget(s: State, imp: DdbImport, matchByName = true): C
 
 export const importDdb = act((d, _ctx, imp: DdbImport, parts: DdbParts) => importDdbMut(d, imp, parts));
 
-export const importDdbParty = act((d, _ctx, sheets: DdbImport[], parts: DdbParts) => {
+const DDB_PART_FIELDS: Record<keyof DdbParts, (keyof Character)[]> = {
+  stats: [
+    'className', 'level', 'size', 'strScore', 'conScore', 'conSave', 'wisMod', 'survival', 'passivePerception',
+    'darkvision', 'coldResist', 'fireResist', 'maxHp', 'hp', 'tempHp', 'hitDie', 'hitDiceSpent', 'species',
+    'subclass', 'feats', 'chef', 'features', 'toolProfs', 'skillProfs', 'armsProfs', 'abilities',
+  ],
+  inventory: ['inventory', 'purse', 'gp', 'items'],
+  spells: ['spells'],
+  resources: ['resources'],
+  conditions: ['exhaustion', 'exhaustionCauses', 'dying', 'stable', 'deathSuccesses', 'deathFailures'],
+};
+
+function sameDdbValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((value, i) => sameDdbValue(value, b[i]));
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  return Object.keys(left).every((key) => sameDdbValue(left[key], right[key])) && Object.keys(right).every((key) => key in left || right[key] === undefined);
+}
+
+export function previewDdbParty(s: State, sheets: DdbImport[], parts: DdbParts, snapshot: DdbSnapshot = {}) {
+  const previous = snapshot.campaignId === undefined ? undefined : s.ddbCampaignRefreshes?.[snapshot.campaignId];
+  const stale = previous !== undefined && snapshot.fetchedAt !== undefined && snapshot.fetchedAt < previous;
+  const rows = sheets.map((sheet) => {
+    const current = ddbImportTarget(s, sheet, false);
+    if (!current) return { sheet, isNew: true, changes: [] };
+    const draft = structuredClone(current);
+    updateDdbFields(draft, sheet, parts);
+    const changes: (keyof DdbParts | 'name')[] = current.name === sheet.name ? [] : ['name'];
+    for (const group of Object.keys(DDB_PART_FIELDS) as (keyof DdbParts)[]) {
+      if (parts[group] && DDB_PART_FIELDS[group].some((key) => !sameDdbValue(current[key], draft[key]))) changes.push(group);
+    }
+    return { sheet, isNew: false, changes };
+  });
+  return { rows, stale };
+}
+
+export function importDdbParty(s: State, ctx: Ctx, sheets: DdbImport[], parts: DdbParts, snapshot: DdbSnapshot = {}): State {
+  const { rows, stale } = previewDdbParty(s, sheets, parts, snapshot);
+  const changed = rows.filter((row) => row.isNew || row.changes.length);
+  if (stale || !changed.length) return s;
+  return applyDdbParty(s, ctx, changed.map((row) => row.sheet), parts, snapshot);
+}
+
+const applyDdbParty = act((d, _ctx, sheets: DdbImport[], parts: DdbParts, snapshot: DdbSnapshot) => {
   for (const sheet of sheets) importDdbMut(d, sheet, parts, false);
+  if (snapshot.campaignId !== undefined && snapshot.fetchedAt !== undefined) {
+    (d.ddbCampaignRefreshes ??= {})[snapshot.campaignId] = snapshot.fetchedAt;
+  }
 });
 
-function importDdbMut(d: State, imp: DdbImport, parts: DdbParts, matchByName = true): void {
-  let c = ddbImportTarget(d, imp, matchByName);
-  const isNew = !c;
-  if (!c) {
-    c = newCharacter({ name: imp.name, className: imp.className, level: imp.level, tasks: [] });
-    d.characters.push(c);
-  }
-  c.ddbId = imp.ddbId || undefined;
-  c.ddbSyncedAt = stamp(d);
-  c.name = imp.name;
+function updateDdbFields(c: Character, imp: DdbImport, parts: DdbParts): void {
   if (parts.stats) {
     Object.assign(c, {
       className: imp.className,
@@ -8374,6 +8413,8 @@ function importDdbMut(d: State, imp: DdbImport, parts: DdbParts, matchByName = t
     c.inventory = [...c.inventory.filter((i) => !i.id.startsWith('ddb-')), ...imp.inventory.map((i) => (i.ammo ? { ...i, ammo: { spent: keepSpent.get(i.id) ?? 0 } } : i))];
     c.purse = imp.purse;
     c.gp = purseValue(imp.purse);
+    const importedItemIds = new Set(imp.items.map((item) => item.id));
+    c.items = c.items.filter((item) => !item.id.startsWith('ddbm-') || importedItemIds.has(item.id));
     for (const m of imp.items) {
       const old = c.items.find((x) => x.id === m.id || (x.name.toLowerCase() === m.name.toLowerCase() && !x.id.startsWith('ddbm-')));
       if (old) Object.assign(old, { ...m, id: old.id, clues: old.clues, findings: old.findings, partyName: old.partyName, identified: old.identified || m.identified });
@@ -8395,6 +8436,19 @@ function importDdbMut(d: State, imp: DdbImport, parts: DdbParts, matchByName = t
     if (c.hp === 0 && imp.deathSaves.stable) Object.assign(c, { dying: false, stable: true });
     else if (c.hp === 0) Object.assign(c, { dying: true, deathSuccesses: imp.deathSaves.successes, deathFailures: imp.deathSaves.failures });
   }
+}
+
+function importDdbMut(d: State, imp: DdbImport, parts: DdbParts, matchByName = true): void {
+  let c = ddbImportTarget(d, imp, matchByName);
+  const isNew = !c;
+  if (!c) {
+    c = newCharacter({ name: imp.name, className: imp.className, level: imp.level, tasks: [] });
+    d.characters.push(c);
+  }
+  c.ddbId = imp.ddbId || undefined;
+  c.ddbSyncedAt = stamp(d);
+  c.name = imp.name;
+  updateDdbFields(c, imp, parts);
   if (isNew && isCaster(c.className)) c.tasks = [{ id: uid(), label: 'Prepare spells', done: false, daily: true }, ...c.tasks];
   log(
     d,

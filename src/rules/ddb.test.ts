@@ -125,13 +125,14 @@ describe('Encounter Butler campaign exports', () => {
   const bundle = {
     schema: 'owlbear-butler/ddb-export@1',
     campaign: { id: 42, name: 'Test campaign' },
+    fetchedAt: '2026-11-29T22:00:00Z',
     characters: [first, second],
     partyInventory: { currency: { gp: 500 }, partyItems: [] },
   };
 
   it('imports two same-name sheets independently and re-syncs the renamed character by ID', () => {
     const parsed = parseDdbImport(bundle);
-    expect(parsed.campaign).toBe('Test campaign');
+    expect(parsed).toMatchObject({ campaign: 'Test campaign', campaignId: 42, fetchedAt: Date.parse(bundle.fetchedAt) });
     let s = E.importDdbParty(createDefaultState(ctx.rng), ctx, parsed.characters, parts);
     const c = s.characters.find((x) => x.ddbId === first.id)!;
     const id = c.id;
@@ -147,6 +148,44 @@ describe('Encounter Butler campaign exports', () => {
       inventory: expect.arrayContaining([expect.objectContaining({ id: 'local' })]),
     });
     expect(s.characters.find((x) => x.ddbId === second.id)).toMatchObject({ name: first.name, hp: 40 });
+  });
+
+  it('previews and applies only selected changes, preserves local conditions, and skips no-op writes', () => {
+    const parsed = parseDdbImport(bundle);
+    const s = structuredClone(E.importDdbParty(createDefaultState(ctx.rng), ctx, parsed.characters, parts, parsed));
+    const local = s.characters.find((c) => c.ddbId === first.id)!;
+    local.hp = 2;
+    local.purse.gp = 1;
+    local.resources[0].current = 0;
+    local.exhaustion = 2;
+    local.inventory.push({ id: 'manual', name: 'Scout kit', qty: 1, weight: 1, source: 'manual' });
+
+    const preview = E.previewDdbParty(s, parsed.characters, parts, parsed);
+    expect(preview.rows.map((row) => row.changes)).toEqual([['stats', 'inventory', 'resources'], []]);
+    expect(local.hp).toBe(2);
+
+    const next = E.importDdbParty(s, ctx, parsed.characters, parts, parsed);
+    const refreshed = next.characters.find((c) => c.id === local.id)!;
+    expect(refreshed).toMatchObject({ hp: 40, gp: 58.12, exhaustion: 2 });
+    expect(refreshed.resources[0].current).toBe(3);
+    expect(refreshed.inventory.some((item) => item.id === 'manual')).toBe(true);
+    expect(E.importDdbParty(next, ctx, parsed.characters, parts, parsed)).toBe(next);
+  });
+
+  it('rejects older snapshots per campaign and keeps characters missing from a new snapshot', () => {
+    const parsed = parseDdbImport(bundle);
+    const s = E.importDdbParty(createDefaultState(ctx.rng), ctx, parsed.characters, parts, parsed);
+    const older = parseDdbImport({ ...bundle, fetchedAt: '2026-11-28T22:00:00Z', characters: [{ ...first, removedHitPoints: 10 }] });
+    expect(E.previewDdbParty(s, older.characters, parts, older).stale).toBe(true);
+    expect(E.importDdbParty(s, ctx, older.characters, parts, older)).toBe(s);
+
+    const next = parseDdbImport({ ...bundle, fetchedAt: '2026-11-30T22:00:00Z', characters: [{ ...first, inventory: [] }] });
+    const refreshed = E.importDdbParty(s, ctx, next.characters, parts, next);
+    expect(refreshed.ddbCampaignRefreshes?.[42]).toBe(next.fetchedAt);
+    expect(refreshed.characters.find((c) => c.ddbId === first.id)?.items).toEqual([]);
+    expect(refreshed.characters.some((c) => c.ddbId === second.id)).toBe(true);
+    expect(E.previewDdbParty(refreshed, parsed.characters, parts, parsed).stale).toBe(true);
+    expect(E.previewDdbParty(refreshed, older.characters, parts, { ...older, campaignId: 99 }).stale).toBe(false);
   });
 
   it('rejects duplicate IDs and invalid campaign entries before applying updates', () => {

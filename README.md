@@ -19,9 +19,15 @@ A control bar stays on screen on every tab: the time, +10 minutes, +1 hour, +4 h
 
 ## Sync D&D Beyond campaign sheets
 
-Open the campaign you DM on D&D Beyond and run Encounter Butler’s **Copy party for Encounter Butler** bookmark. In Life Manager, go to **Characters → Status & sheet → Import from D&D Beyond**. Paste the exported JSON or upload it, review the roster and fields, then select **Sync campaign sheets**. Run the bookmark again whenever you want fresh sheet data. [Encounter Butler bookmark setup](https://github.com/corrida-repos/owlbear-rodeo-butler/blob/main/docs/USAGE.md#sync-a-dd-beyond-party)
+Keep one Life Manager tab open in the same browser profile as Owlbear. After refreshing the campaign in Encounter Butler, click **Send to Life Manager**. Review the changed sheets in Life Manager and click **Apply refresh**. [Encounter Butler bookmark setup](https://github.com/corrida-repos/owlbear-rodeo-butler/blob/main/docs/USAGE.md#sync-a-dd-beyond-party)
 
-Campaign imports match by D&D Beyond character ID. To link an existing manually created entry first, import that character’s individual sheet with the same name. Campaign sync updates personal sheets and preserves Life Manager’s upkeep and adventure state. Shared campaign inventory is managed in D&D Beyond.
+Beyond supplies the values for the fields you select, including current HP, coins, and resource use. Exhaustion and death saves are opt-in. Campaign imports match by D&D Beyond character ID and preserve Life Manager’s upkeep and adventure state. Use **Undo** to revert a refresh. Shared campaign inventory is managed in D&D Beyond.
+
+If the browser blocks the handoff, use Butler’s **Download campaign JSON** and upload it under **Characters → Status & sheet → Import from D&D Beyond**. To link an existing manually created entry first, import that character’s individual sheet with the same name.
+
+### Sync when switching apps
+
+With Life Manager open, click **Link Life Manager** in Butler’s **Add Party** or **Add Creatures** tab. Keep the link window open. Switching to Owlbear opens the active encounter for token review. Switching to Life Manager opens a captured encounter result for review, or the latest Beyond campaign refresh when there is no active encounter. During combat, enter the elapsed time and use Butler’s **Capture result** before switching back to finish the handoff.
 
 ## Adventure state
 
@@ -146,7 +152,7 @@ Roll up a settlement on the Town & Money tab to use named service providers, inn
 
 Use **Settings → Start an Eberron campaign** to begin in Sharn or Wroat. View skycoach and lightning rail departures on the Dashboard or Travel tab.
 
-The Encounters tab can export the original rolls, party roster and conditions of a creature encounter as JSON. Import into an open Owlbear scene is still planned.
+When an encounter is ready for combat, open **Encounters → Encounter Butler** and click **Send to Owlbear Rodeo**. In the target Owlbear scene, open **Encounter Butler → Add Creatures → D&D Life Manager** and click **Receive from Life Manager** within five minutes. Review the token mapping before importing. Download and copy remain available for manual transfers.
 
 See [ROADMAP.md](ROADMAP.md) for the complete roadmap and implementation status.
 
