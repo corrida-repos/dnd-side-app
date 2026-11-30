@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ddbJsonUrl, parseDdbCharacter } from './ddb';
+import { ddbJsonUrl, parseDdbCharacter, parseDdbImport } from './ddb';
 import * as E from '../state/engine';
 import { createDefaultState } from '../state/defaults';
 
@@ -96,6 +96,7 @@ describe('D&D Beyond import', () => {
   it('builds the data link from a sheet URL or id', () => {
     expect(ddbJsonUrl('https://www.dndbeyond.com/characters/87654321')).toBe('https://character-service.dndbeyond.com/character/v5/character/87654321');
     expect(ddbJsonUrl('not a link')).toBeNull();
+    expect(ddbJsonUrl('https://www.dndbeyond.com/campaigns/87654321')).toBeNull();
   });
 });
 
@@ -112,5 +113,44 @@ describe('species, subclass, feats and class choices', () => {
     expect(imp.subclass).toBe('Gloom Stalker');
     expect(imp.feats).toEqual(['Alert']);
     expect(imp.features).toEqual(["Devil's Sight"]);
+  });
+});
+
+
+describe('Encounter Butler campaign exports', () => {
+  const ctx = { rng: () => 0.5 };
+  const parts = { stats: true, inventory: true, spells: true, resources: true, conditions: false };
+  const first = sample.data;
+  const second = { ...first, id: first.id + 1 };
+  const bundle = {
+    schema: 'owlbear-butler/ddb-export@1',
+    campaign: { id: 42, name: 'Test campaign' },
+    characters: [first, second],
+    partyInventory: { currency: { gp: 500 }, partyItems: [] },
+  };
+
+  it('imports two same-name sheets independently and re-syncs the renamed character by ID', () => {
+    const parsed = parseDdbImport(bundle);
+    expect(parsed.campaign).toBe('Test campaign');
+    let s = E.importDdbParty(createDefaultState(ctx.rng), ctx, parsed.characters, parts);
+    const c = s.characters.find((x) => x.ddbId === first.id)!;
+    const id = c.id;
+    c.ateLbToday = 1;
+    c.adventureState = 'travel';
+    c.inventory.push({ id: 'local', name: 'Local gear', qty: 1, weight: 0, source: 'manual' });
+
+    const update = parseDdbImport({ ...bundle, characters: [{ ...first, name: 'Renamed', removedHitPoints: 0 }, second] });
+    s = E.importDdbParty(s, ctx, update.characters, parts);
+    expect(s.characters.filter((x) => x.ddbId)).toHaveLength(2);
+    expect(s.characters.find((x) => x.id === id)).toMatchObject({
+      name: 'Renamed', hp: 44, ateLbToday: 1, adventureState: 'travel', gp: 58.12,
+      inventory: expect.arrayContaining([expect.objectContaining({ id: 'local' })]),
+    });
+    expect(s.characters.find((x) => x.ddbId === second.id)).toMatchObject({ name: first.name, hp: 40 });
+  });
+
+  it('rejects duplicate IDs and invalid campaign entries before applying updates', () => {
+    expect(() => parseDdbImport({ ...bundle, characters: [first, first] })).toThrow('twice');
+    expect(() => parseDdbImport({ ...bundle, characters: [first, null] })).toThrow('position 2');
   });
 });

@@ -8309,8 +8309,21 @@ export interface DdbParts {
 }
 
 /** Imports or re-syncs a character from D&D Beyond, keeping everything the tracker owns (food, water, knowledge, history). */
-export const importDdb = act((d, _ctx, imp: DdbImport, parts: DdbParts) => {
-  let c = d.characters.find((x) => x.ddbId === imp.ddbId && imp.ddbId) ?? d.characters.find((x) => x.name.toLowerCase() === imp.name.toLowerCase() && x.kind !== 'mount');
+export function ddbImportTarget(s: State, imp: DdbImport, matchByName = true): Character | undefined {
+  const linked = imp.ddbId ? s.characters.find((c) => c.ddbId === imp.ddbId) : undefined;
+  if (linked || !matchByName) return linked;
+  const unlinked = s.characters.filter((c) => !c.ddbId && c.kind !== 'mount' && c.name.toLowerCase() === imp.name.toLowerCase());
+  return unlinked.length === 1 ? unlinked[0] : undefined;
+}
+
+export const importDdb = act((d, _ctx, imp: DdbImport, parts: DdbParts) => importDdbMut(d, imp, parts));
+
+export const importDdbParty = act((d, _ctx, sheets: DdbImport[], parts: DdbParts) => {
+  for (const sheet of sheets) importDdbMut(d, sheet, parts, false);
+});
+
+function importDdbMut(d: State, imp: DdbImport, parts: DdbParts, matchByName = true): void {
+  let c = ddbImportTarget(d, imp, matchByName);
   const isNew = !c;
   if (!c) {
     c = newCharacter({ name: imp.name, className: imp.className, level: imp.level, tasks: [] });
@@ -8395,7 +8408,7 @@ export const importDdb = act((d, _ctx, imp: DdbImport, parts: DdbParts) => {
       .join('; ')}.${imp.warnings.length ? ` Note: ${imp.warnings.join(' ')}` : ''}`,
     'good',
   );
-});
+}
 
 // ---------------------------------------------------------------- hazards, walls, gifts
 

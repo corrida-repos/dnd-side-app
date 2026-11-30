@@ -303,8 +303,30 @@ export function parseDdbCharacter(raw: unknown): DdbImport {
   };
 }
 
+/** Accept the character service's single-sheet JSON or Encounter Butler's party export. */
+export function parseDdbImport(raw: unknown): { campaign?: string; characters: DdbImport[] } {
+  const root = obj(raw);
+  if (root.schema !== 'owlbear-butler/ddb-export@1') return { characters: [parseDdbCharacter(raw)] };
+
+  const sheets = arr(root.characters);
+  if (!sheets.length) throw new Error('This party export has no character sheets.');
+  const ids = new Set<number>();
+  const characters = sheets.map((sheet, index) => {
+    const entry = obj(sheet);
+    const id = num(entry.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || !str(entry.name).trim() || !Array.isArray(entry.classes)) {
+      throw new Error(`This party export has an invalid character sheet at position ${index + 1}.`);
+    }
+    if (ids.has(id)) throw new Error(`This party export lists D&D Beyond character ${id} twice.`);
+    ids.add(id);
+    return parseDdbCharacter(entry);
+  });
+  return { campaign: str(obj(root.campaign).name), characters };
+}
+
 /** The link to open in a browser to get a public character's JSON. */
 export function ddbJsonUrl(input: string): string | null {
-  const id = input.match(/(\d{5,})/)?.[1];
+  const value = input.trim();
+  const id = /^\d+$/.test(value) ? value : value.match(/^https?:\/\/(?:www\.)?dndbeyond\.com\/(?:profile\/[^/]+\/)?characters\/(\d+)(?=[/?#]|$)/i)?.[1];
   return id ? `https://character-service.dndbeyond.com/character/v5/character/${id}` : null;
 }

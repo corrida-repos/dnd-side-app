@@ -17,6 +17,12 @@ A control bar stays on screen on every tab: the time, +10 minutes, +1 hour, +4 h
 
 **Player checklists** (Party section, and a summary on the Dashboard) list, per player, the conditions they're suffering with what fixes each one (Exhaustion by cause, poison, disease, curses, jail, low HP, overloaded packs, the penalty after being raised) and upkeep that has real consequences if ignored (food and water today, rations and waterskin running low, unsafe water, no warm cover for a cold night, spells left unprepared, an attuned item out of reach, ammunition to recover or running out, fading charms, debts, finished downtime). Inventory that needs dealing with is flagged too: overfilled containers, an extradimensional container packed inside another (which destroys both), prepared spells whose costly component isn't carried, a spent Reliquary talisman, and (DM only) an attuned item that is secretly cursed. Chores with no game effect are left out. A player view hides DM-only secrets, and each list can be copied to send to that player.
 
+## Sync D&D Beyond campaign sheets
+
+Open the campaign you DM on D&D Beyond and run Encounter Butler’s **Copy party for Encounter Butler** bookmark. In Life Manager, go to **Characters → Status & sheet → Import from D&D Beyond**. Paste the exported JSON or upload it, review the roster and fields, then select **Sync campaign sheets**. Run the bookmark again whenever you want fresh sheet data. [Encounter Butler bookmark setup](https://github.com/corrida-repos/owlbear-rodeo-butler/blob/main/docs/USAGE.md#sync-a-dd-beyond-party)
+
+Campaign imports match by D&D Beyond character ID. To link an existing manually created entry first, import that character’s individual sheet with the same name. Campaign sync updates personal sheets and preserves Life Manager’s upkeep and adventure state. Shared campaign inventory is managed in D&D Beyond.
+
 ## Adventure state
 
 Use **Dashboard → Party adventure state** to bring up shortcuts for Travel, Combat, Stationary in nature, or Stationary in town. The automatic default follows the settlement setting and switches to Combat during an active encounter handoff. Choose Travel when the party sets out, or Combat when starting a fight outside the app. In **Characters → Status & sheet**, each character can follow the party or select their own state for a split scene. HP, inventory, spells, checklists, and effects are available in every state.
