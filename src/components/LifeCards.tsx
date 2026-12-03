@@ -1,3 +1,4 @@
+import { MeasureInput, useUnits } from './Measurements';
 import { NpcProfile } from './NpcProfile';
 import { useState } from 'react';
 import { useGame, dispatch, edit } from '../state/store';
@@ -410,6 +411,7 @@ export function NotorietyCard() {
 // ---------------------------------------------------------------- contacts
 
 function ContactRow({ id }: { id: string }) {
+  const { measure } = useUnits();
   const s = useGame();
   const k = (s.contacts ?? []).find((x) => x.id === id)!;
   const pcs = pcsOf(s.characters);
@@ -427,7 +429,7 @@ function ContactRow({ id }: { id: string }) {
     <li className="facility">
       <div className="armor-row">
         <span>
-          <b>{k.name}</b> <span className="small muted">({k.role}{k.place ? `, ${k.place}` : ''}{k.distanceMiles ? `, ${k.distanceMiles} mi` : ''})</span> <Pill tone={toneOf(att)}>{ATTITUDE_LABEL[att]} · bond {k.bond > 0 ? '+' : ''}{k.bond}</Pill>{' '}
+          <b>{k.name}</b> <span className="small muted">({k.role}{k.place ? `, ${k.place}` : ''}{k.distanceMiles ? `, ${measure(k.distanceMiles, 'miles')}` : ''})</span> <Pill tone={toneOf(att)}>{ATTITUDE_LABEL[att]} · bond {k.bond > 0 ? '+' : ''}{k.bond}</Pill>{' '}
           {k.owesParty > 0 && <Pill tone="good">owes {k.owesParty}</Pill>} {k.partyOwes > 0 && <Pill tone="warn">party owes {k.partyOwes}</Pill>} <Pill tone={cooling ? 'warn' : 'muted'}>last word {since} day(s) ago</Pill> {resting && <Pill tone="muted">no favors for {k.cooldownUntilDay! - s.dayIndex} day(s)</Pill>}
         </span>
       </div>
@@ -486,7 +488,7 @@ export function ContactsCard() {
         <Text label="Name" value={name} onChange={setName} placeholder="Leave blank to roll a name" />
         <Select label="Role" value={role} onChange={setRole} options={CONTACT_ROLES} />
         <Text label="Where" value={place} onChange={setPlace} placeholder={s.place.name} />
-        <Num label="Miles away" value={miles} onChange={(v) => setMiles(Math.max(0, Math.round(v)))} min={0} width={4} />
+        <MeasureInput unit="miles" label="Distance away" value={miles} onChange={(v) => setMiles(Math.max(0, v))} min={0} width={4} />
         <Select label="Attitude" value={String(bond)} onChange={(v) => setBond(Number(v))} options={[{ value: '2', label: 'Friendly (close)' }, { value: '1', label: 'Friendly' }, { value: '0', label: 'Indifferent' }, { value: '-1', label: 'Hostile' }]} />
         <Select label="Known by" value={who} onChange={setWho} options={[{ value: 'party', label: 'Everyone' }, ...pcs.map((c) => ({ value: c.id, label: c.name }))]} />
       </div>
@@ -503,6 +505,7 @@ export function ContactsCard() {
 // ---------------------------------------------------------------- letters and news
 
 export function LettersCard() {
+  const { measure, measureText } = useUnits();
   const s = useGame();
   const now = E.absNow(s);
   const pcs = pcsOf(s.characters);
@@ -521,6 +524,7 @@ export function LettersCard() {
   const [ago, setAgo] = useState(0);
   const fromId = pcs.find((c) => c.id === from)?.id ?? pcs[0]?.id ?? '';
   const contact = contacts.find((k) => k.id === to);
+  const messengerRate = `2 CP per ${measure(1, 'miles')}`;
   const dist = contact ? contact.distanceMiles : miles;
   const { delay, carrier } = E.letterRoute(s, method, dist);
   const gp = method === 'courier' ? commCost('messenger', dist) : commCost(method, dist);
@@ -548,15 +552,15 @@ export function LettersCard() {
       <h3>Send a letter</h3>
       <div className="form-row">
         <Select label="From" value={fromId} onChange={setFrom} options={pcs.map((c) => ({ value: c.id, label: c.name }))} />
-        <Select label="To" value={to} onChange={setTo} options={[{ value: '', label: 'Someone else' }, ...contacts.map((k) => ({ value: k.id, label: `${k.name}${k.distanceMiles ? ` (${k.distanceMiles} mi)` : ''}` }))]} />
+        <Select label="To" value={to} onChange={setTo} options={[{ value: '', label: 'Someone else' }, ...contacts.map((k) => ({ value: k.id, label: `${k.name}${k.distanceMiles ? ` (${measure(k.distanceMiles, 'miles')})` : ''}` }))]} />
         {!contact && <Text label="Name" value={name} onChange={setName} placeholder="Mother, Lord Brennick" />}
-        {!contact && <Num label="Miles" value={miles} onChange={(v) => setMiles(Math.max(0, Math.round(v)))} min={0} width={4} />}
+        {!contact && <MeasureInput unit="miles" label="Distance" value={miles} onChange={(v) => setMiles(Math.max(0, v))} min={0} width={4} />}
         <Select label="By" value={method} onChange={setMethod} options={LETTER_METHODS.map((m) => ({ value: m, label: COMMS[m].label }))} />
       </div>
       <Text label="Says" value={text} onChange={setText} wide placeholder="A few words, for the record" />
       <Toggle checked={reply} onChange={setReply} label="They will write back (1d4 days to write, then the same way home)" />
       <p className="small muted">
-        {delay == null ? COMMS[method].maxMiles ? `${COMMS[method].label} can't reach ${dist} miles.` : carrier : `Arrives in ${delay === 0 ? 'moments' : formatDuration(delay)}${gp ? `, costs ${fmtGp(gp)}` : ''} via ${carrier}.`} {COMMS[method].note} {method === 'messenger' || method === 'courier' ? POST_NOTE : ''}
+        {delay == null ? COMMS[method].maxMiles ? `${COMMS[method].label} can't reach ${measure(dist, 'miles')}.` : carrier : `Arrives in ${delay === 0 ? 'moments' : formatDuration(delay)}${gp ? `, costs ${fmtGp(gp)}` : ''} via ${carrier}.`} {measureText(COMMS[method].note)} {method === 'messenger' || method === 'courier' ? POST_NOTE : ''}
       </p>
       <button className="small" disabled={!fromId || delay == null || (!contact && !name.trim())} onClick={() => (dispatch((d, cx) => E.sendLetter(d, cx, { charId: fromId, contactId: contact?.id ?? null, correspondent: name.trim(), miles: dist, method, text: text.trim(), expectsReply: reply })), setText(''))}>
         Send
@@ -579,7 +583,7 @@ export function LettersCard() {
       <div className="form-row">
         <Text label="What happened" value={news} onChange={setNews} placeholder="The Duke of Ardan has been murdered" />
         <Text label="Where" value={nPlace} onChange={setNPlace} placeholder="Ardan" />
-        <Num label="Miles away" value={nMiles} onChange={(v) => setNMiles(Math.max(0, Math.round(v)))} min={0} width={4} />
+        <MeasureInput unit="miles" label="Distance away" value={nMiles} onChange={(v) => setNMiles(Math.max(0, v))} min={0} width={4} />
         <Select label="Route" value={route} onChange={setRoute} options={(Object.keys(NEWS_SPEED) as NewsRoute[]).map((r) => ({ value: r, label: NEWS_SPEED[r].label }))} />
         <Num label="Days ago" value={ago} onChange={(v) => setAgo(Math.max(0, Math.round(v)))} min={0} width={3} />
       </div>
@@ -587,7 +591,7 @@ export function LettersCard() {
         Send the news on its way
       </button>
       <Rule>
-        Letters go by the same means as Bastion orders: a messenger or paid carrier at 24 miles a day and 2 CP a mile (2024 PHB), Animal Messenger, Sending, Dream or a House Sivis station. {s.settings.newsTravels ? 'Table rule (on): news spreads about 40 miles a day along trade routes, 20 on ordinary roads and 8 through wild country; magic carries it the same day.' : 'News arrives as soon as it is entered (the travelling-news rule is off).'}
+        Letters go by the same means as Bastion orders: a messenger or paid carrier at {measure(24, 'miles')} a day and {messengerRate} (2024 PHB), Animal Messenger, Sending, Dream or a House Sivis station. {s.settings.newsTravels ? `Table rule (on): news spreads about ${measure(40, 'miles')} a day along trade routes, ${measure(20, 'miles')} on ordinary roads and ${measure(8, 'miles')} through wild country. Magic carries it the same day.` : 'News arrives as soon as it is entered (the travelling-news rule is off).'}
       </Rule>
     </Card>
   );

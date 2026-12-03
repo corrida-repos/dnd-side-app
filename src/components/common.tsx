@@ -28,7 +28,7 @@ export function Num({
   onChange: (n: number) => void;
   min?: number;
   max?: number;
-  step?: number;
+  step?: number | 'any';
   label?: ReactNode;
   suffix?: string;
   width?: number;

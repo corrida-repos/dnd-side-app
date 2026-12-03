@@ -1,3 +1,4 @@
+import type { TreasureRoll } from './treasure';
 import type { FightOrFlight, OpeningPosition, TacticalEncounter, TacticalVitals } from './butler';
 import type { ActiveEffect, Shelter } from '../state/types';
 import type { CheckConditions, EncounterResult } from './encounters';
@@ -50,6 +51,9 @@ export interface EncounterHandoff {
   minute: number;
   summary: string;
   encounterRoll: number;
+  arrival?: { label: string; detail: string };
+  treasureCr?: number;
+  dungeonHoard?: { treasure?: TreasureRoll; claimed: boolean };
   checkDetail?: string;
   attitude: EncounterResult['attitude'];
   fightOrFlight?: FightOrFlight;
@@ -79,7 +83,8 @@ export function encounterHandoffJson(handoff: EncounterHandoff, selected: Readon
     if (effect.targetIds.length && !targetIds.length && !casterId && !concentrationIds?.length) return [];
     return [{ ...effect, targetIds, casterId, concentrationIds }];
   });
-  return JSON.stringify({ ...handoff, participants: handoff.participants.filter((p) => selected.has(p.id)), effects }, null, 2);
+  const { dungeonHoard: _hoard, ...exported } = handoff;
+  return JSON.stringify({ ...exported, participants: handoff.participants.filter((p) => selected.has(p.id)), effects }, null, 2);
 }
 
 
@@ -94,7 +99,7 @@ export function tacticalFromHandoff(handoff: EncounterHandoff, context?: string)
     id: handoff.encounterId, at: handoff.minute, title: handoff.summary,
     activity: e.activity, place: e.place || e.terrain, distanceFt: e.distanceFt,
     attitude: handoff.attitude?.attitude, fightOrFlight: handoff.fightOrFlight,
-    context: `${context ?? handoff.surprise.narrative.trim()} ${summary}${effects}`.slice(0, 4000),
+    context: `${handoff.arrival ? `${handoff.arrival.label}. ${handoff.arrival.detail} ` : ''}${context ?? handoff.surprise.narrative.trim()} ${summary}${effects}`.slice(0, 4000),
     participants: handoff.participants.map((p) => ({
       id: p.id, name: p.name, side: p.side, ddbId: p.ddbId, influencedAlly: p.influencedAlly,
       source: p.creature?.source, creatureName: p.creature?.name,

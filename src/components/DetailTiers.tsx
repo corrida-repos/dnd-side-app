@@ -1,3 +1,4 @@
+import { MeasureInput, useUnits } from './Measurements';
 import type { ReactNode } from 'react';
 import { useGame, edit, dispatch } from '../state/store';
 import * as E from '../state/engine';
@@ -10,14 +11,14 @@ import { Card, Num, Toggle, Rule } from './common';
 function extras(s: Settings): Partial<Record<SwitchKey, { inline?: ReactNode; more?: ReactNode }>> {
   return {
     fireWarmsCamp: {
-      inline: <Num label="Campfire protects down to" value={s.fireColdLimitF ?? -20} onChange={(v) => edit((d) => void (d.settings.fireColdLimitF = Math.round(v)))} min={-60} max={0} suffix="°F" width={3} />,
+      inline: <MeasureInput unit="°F" label="Campfire protects down to" value={s.fireColdLimitF ?? -20} onChange={(v) => edit((d) => void (d.settings.fireColdLimitF = v))} min={-60} max={0} width={3} />,
       more: 'Below that temperature even people beside the fire make the hourly extreme cold saves. A sheltered pit (windbreak and roof) protects 10 °F lower. It covers the camp while resting or camping, not while traveling, and also counts as warm cover on a cold night.',
     },
     fireLightingCheck: {
       more: 'DC 10 with dry fuel, +5 when rain or snow has dampened it, +5 in strong wind or heavy rain (only possible in a sheltered pit) and +5 without a Tinderbox (10 minutes a try instead of 1). Prestidigitation, Druidcraft or Fire Bolt light it with no roll. Off, the PHB applies: a Tinderbox lights it in 1 minute.',
     },
     coldNights: {
-      inline: <Num label="Cold night at or below" value={s.coldNightF} onChange={(v) => edit((d) => void (d.settings.coldNightF = Math.round(v)))} min={-20} max={60} suffix="°F" width={3} />,
+      inline: <MeasureInput unit="°F" label="Cold night at or below" value={s.coldNightF} onChange={(v) => edit((d) => void (d.settings.coldNightF = v))} min={-20} max={60} width={3} />,
       more: 'If the temperature drops to this point during a Long Rest, anyone sleeping in the open without a Bedroll, Blanket, cold weather gear, a lit campfire (when that rule is on) or a building or cave makes a DC 10 Con save when they wake, or gains 1 Exhaustion level. At 0 °F or below, the hourly extreme cold saves apply instead while Extreme weather is on.',
     },
     rawFoodRisk: {
@@ -39,7 +40,7 @@ function extras(s: Settings): Partial<Record<SwitchKey, { inline?: ReactNode; mo
     foodAndWater: { more: 'Off, characters and mounts never go hungry or thirsty: nothing is checked at midnight and the checklists stop asking for meals. Rations and water can still be tracked by hand.' },
     extremeWeather: { more: 'Off, the weather is still rolled and described, but nobody saves against cold or heat. Cold nights (if on) then apply at any temperature at or below their threshold.' },
     unchartedLand: {
-      more: 'Mark a journey stage as uncharted and its miles become the party’s guess. The real distance is rolled on 1d6 when they set out (1: ×0.75, 2–3: as guessed, 4–5: ×1.25, 6: ×1.5) and revealed on arrival. A mapper with Cartographer’s Tools, not travelling at a Fast pace, makes a Wisdom check (DC 15) on arrival to chart the stage: the Map gives +5 to find the way there next time (2024 PHB). A party that already carries a map of the stage knows the real distance.',
+      more: 'Mark a journey stage as uncharted and its distance becomes the party’s guess. The real distance is rolled on 1d6 when they set out (1: ×0.75, 2–3: as guessed, 4–5: ×1.25, 6: ×1.5) and revealed on arrival. A mapper with Cartographer’s Tools, not travelling at a Fast pace, makes a Wisdom check (DC 15) on arrival to chart the stage: the Map gives +5 to find the way there next time (2024 PHB). A party that already carries a map of the stage knows the real distance.',
     },
     navigation: { more: 'Off, the party always finds its way, whatever the terrain.' },
     encumbrance: { more: 'Off, weight is still added up and shown, but no load slows anyone down or forces a Slow pace. The 5 × and 10 × Strength thresholds also need this on.' },
@@ -57,6 +58,7 @@ function extras(s: Settings): Partial<Record<SwitchKey, { inline?: ReactNode; mo
 
 /** Pick a preset and customise its individual mechanics. */
 export function DetailCard() {
+  const { measureText } = useUnits();
   const s = useGame();
   const current = matchTier(s.settings);
   const near = closestTier(s.settings);
@@ -110,12 +112,12 @@ export function DetailCard() {
                   <Toggle checked={on} onChange={(v) => set(m.key, v)} label={m.label} />
                   <span className="pill pill-info">{m.source}</span>
                   {m.advanced && <div className="small muted">Also included from {tierName(m.tier)} onward.</div>}
-                  <div className="small muted tier-cost">{m.cost}</div>
+                  <div className="small muted tier-cost">{measureText(m.cost)}</div>
                   {on && x?.inline && <div className="form-row">{x.inline}</div>}
                   {x?.more && (
                     <details className="small">
                       <summary>Rule details</summary>
-                      <p className="rule">{x.more}</p>
+                      <p className="rule">{typeof x.more === 'string' ? measureText(x.more) : x.more}</p>
                     </details>
                   )}
                 </li>

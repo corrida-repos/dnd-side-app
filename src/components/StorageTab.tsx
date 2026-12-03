@@ -1,3 +1,4 @@
+import { MeasureInput, useUnits } from './Measurements';
 import { useState } from 'react';
 import { useGame, dispatch, edit } from '../state/store';
 import * as E from '../state/engine';
@@ -98,8 +99,8 @@ function NewStash() {
         <div className="form-row">
           <Text label="Name" value={name} onChange={setName} placeholder={vehicle ? preset || 'e.g. Lightning rail pass' : 'e.g. Kundarak vault'} />
           <Text label={vehicle ? 'Stationed at' : 'Where'} value={location} onChange={setLocation} placeholder={vehicle ? 'e.g. Sharn, Lyrandar Tower' : s.place.name} />
-          <Num label="Cargo limit (lb, 0 = no limit)" value={capacity} onChange={(value) => setCap(Math.max(0, Math.round(value)))} min={0} width={7} />
-          {vehicle && <Num label="Fixed speed (mph, 0 = none)" value={mph} onChange={(value) => setSpeed(Math.max(0, value))} min={0} step={0.5} width={5} />}
+          <MeasureInput unit="lb" label="Cargo limit (0 = no limit)" value={capacity} onChange={(value) => setCap(Math.max(0, value))} min={0} width={7} />
+          {vehicle && <MeasureInput unit="mph" label="Fixed speed (0 = none)" value={mph} onChange={(value) => setSpeed(Math.max(0, value))} min={0} step={0.5} width={5} />}
         </div>
         {vehicle && rules && <p className="small muted">{rules.note}. {rules.source === EBERRON_AIRSHIPS_URL && 'The helm normally requires the Mark of Storm. '}<a href={rules.source ?? VEHICLE_RULES_URL} target="_blank" rel="noreferrer">5etools rules</a></p>}
         {cannotCreate && <p className="small muted">An open bank is required here.</p>}
@@ -131,8 +132,8 @@ function VehicleEditor({ st, close }: { st: Stash; close: () => void }) {
         <Text label="Stationed at" value={location} onChange={setLocation} />
         <Select label="Mode" value={mode} onChange={setMode} options={modeOptions} />
         <Select label="Availability" value={status} onChange={setStatus} options={statusOptions} />
-        <Num label="Cargo limit (lb, 0 = no limit)" value={capacity} onChange={(value) => setCapacity(Math.max(0, Math.round(value)))} min={0} width={7} />
-        <Num label="Fixed speed (mph, 0 = none)" value={speed} onChange={(value) => setSpeed(Math.max(0, value))} min={0} step={0.5} width={5} />
+        <MeasureInput unit="lb" label="Cargo limit (0 = no limit)" value={capacity} onChange={(value) => setCapacity(Math.max(0, value))} min={0} width={7} />
+        <MeasureInput unit="mph" label="Fixed speed (0 = none)" value={speed} onChange={(value) => setSpeed(Math.max(0, value))} min={0} step={0.5} width={5} />
         <Text label="Access or crew notes" value={notes} onChange={setNotes} />
       </div>
       <div className="btn-row">
@@ -144,6 +145,7 @@ function VehicleEditor({ st, close }: { st: Stash; close: () => void }) {
 }
 
 function StashCard({ st }: { st: Stash }) {
+  const { measure } = useUnits();
   const s = useGame();
   const ref = `s:${st.id}`;
   const [editing, setEditing] = useState(false);
@@ -178,14 +180,14 @@ function StashCard({ st }: { st: Stash }) {
     >
       {vehicle && <p className="small">
         <Pill tone={st.vehicle?.status && st.vehicle.status !== 'ready' ? 'warn' : 'good'}>{TRANSPORT_STATUSES[st.vehicle?.status ?? 'ready']}</Pill>
-        {' · '}{st.location || 'Station unspecified'}{st.speedMph ? ` · ${st.speedMph} mph` : ''}
+        {' · '}{st.location || 'Station unspecified'}{st.speedMph ? ` · ${measure(st.speedMph, 'mph')}` : ''}
         {rules && <>{' · '}<a href={rules.source ?? VEHICLE_RULES_URL} target="_blank" rel="noreferrer">{rules.name} rules</a></>}
       </p>}
       {rules?.source === EBERRON_AIRSHIPS_URL && <p className="small muted">{rules.note}. The helm normally requires the Mark of Storm.</p>}
       {vehicle && st.notes && <p className="small muted">{st.notes}</p>}
       {vehicle && editing && <VehicleEditor st={st} close={() => setEditing(false)} />}
       <p className="small muted">
-        {!vehicle && `${st.bankName ? `${st.bankName}, ` : ''}${st.location || 'Somewhere in the world'} · `}{load} lb{st.capacityLb ? ` of ${st.capacityLb.toLocaleString()} lb` : ''} · worth about {fmtGp(value)} · {fmtPurse(st.purse)}
+        {!vehicle && `${st.bankName ? `${st.bankName}, ` : ''}${st.location || 'Somewhere in the world'} · `}{measure(load, 'lb')}{st.capacityLb ? ` of ${measure(st.capacityLb, 'lb')}` : ''} · worth about {fmtGp(value)} · {fmtPurse(st.purse)}
       </p>
       <HullBlock st={st} />
       {st.capacityLb ? <Meter value={load} max={st.capacityLb} tone={load > st.capacityLb ? 'bad' : 'good'} /> : null}
@@ -195,7 +197,7 @@ function StashCard({ st }: { st: Stash }) {
         {st.items.map((i) => (
           <li key={i.id} className="armor-row">
             <span>
-              {i.name} {i.qty > 1 && <span className="muted">×{i.qty}</span>} <span className="muted">{Math.round(i.weight * i.qty * 10) / 10} lb</span>
+              {i.name} {i.qty > 1 && <span className="muted">×{i.qty}</span>} <span className="muted">{measure(Math.round(i.weight * i.qty * 10) / 10, 'lb')}</span>
               {i.damaged && <Pill tone="bad">damaged</Pill>} {valueUnknown(i) ? <Pill tone="warn" title="Nobody in the party knows what it's worth yet.">value unknown</Pill> : misjudged(i) ? <span className="muted" title={`DM: misjudged. Really ${fmtGp(i.valueGp ?? 0)} each.`}> · {fmtGp(i.valueBelieved! * i.qty)}</span> : i.valueGp ? <span className="muted"> · {fmtGp(i.valueGp * i.qty)}</span> : null}
             </span>
             <span className="btn-row tight">

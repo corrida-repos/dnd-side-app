@@ -1,5 +1,5 @@
 /** Environmental hazards from the 2024 DMG, summarised in a few words each. */
-export type HazardId = 'deepWater' | 'thinIce' | 'slipperyIce' | 'webs' | 'razorvine' | 'poisonGas' | 'rockslide' | 'quicksand';
+export type HazardId = 'deepWater' | 'thinIce' | 'slipperyIce' | 'webs' | 'razorvine' | 'poisonGas' | 'rockslide' | 'quicksand' | 'brownMold' | 'yellowMold' | 'fireballFungus';
 
 export interface Hazard {
   name: string;
@@ -8,6 +8,9 @@ export interface Hazard {
 }
 
 export const HAZARDS: Record<HazardId, Hazard> = {
+  brownMold: { name: 'Brown Mold', summary: 'Save when first entering within 5 feet on a turn or starting a turn there. Nearby fire spreads the mold. Any Cold damage destroys a patch.', save: { ability: 'Constitution', dc: 12, damage: '4d10', damageType: 'Cold', halfOnSave: true, onFail: 'is hit by the freezing mold' } },
+  yellowMold: { name: 'Yellow Mold', summary: 'Touching it fills a 10-foot cube with spores. On a failed save, the creature is Poisoned for up to 1 minute and takes 1d10 Poison damage at each turn start, with another save at each turn end. Sunlight or Fire damage destroys the mold.', save: { ability: 'Constitution', dc: 15, damage: '2d10', damageType: 'Poison', onFail: 'is Poisoned by the spores' } },
+  fireballFungus: { name: 'Fireball Fungus', summary: 'Glowing mushroom with AC 10 and 6 HP. It is immune to Psychic damage. Destroying it causes an explosion in a 20-foot radius and can set off other fireball fungi.', save: { ability: 'Dexterity', dc: 15, damage: '8d6', damageType: 'Fire', halfOnSave: true, onFail: 'is caught in the blast' } },
   deepWater: { name: 'Deep water', summary: 'Swimming more than 100 feet down: after each hour, a creature without a Swim Speed makes a DC 10 Constitution save or gains 1 Exhaustion level.' },
   thinIce: { name: 'Thin ice', summary: 'Each 10-foot square holds 3d10 × 10 pounds. More weight than that and it breaks, dropping everyone on it into frigid water.' },
   slipperyIce: { name: 'Slippery ice', summary: 'Difficult Terrain. Moving onto it or starting a turn on it calls for a save.', save: { ability: 'Dexterity', dc: 10, onFail: 'falls Prone' } },

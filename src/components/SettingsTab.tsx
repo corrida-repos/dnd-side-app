@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import { useGame, edit, getState, importState, resetState, startEberron } from '../state/store';
+import { useGame, dispatch, edit, getState, importState, resetState, startEberron } from '../state/store';
 import { parse5eToolsSpells } from '../rules/spells';
 import { countReprinted, parse5eToolsBestiary, type Creature } from '../rules/hunting';
 import { RECOMMENDED_BESTIARIES } from '../rules/encounters';
 import { parse5eToolsItems, parse5eToolsRecipes, parse5eToolsRewards, parse5eToolsSpellClasses } from '../rules/hazards';
 import { Card, Num, Select, Toggle, Rule } from './common';
-import { log } from '../state/engine';
+import { log, setCampaignCalendar, setCampaignSetting } from '../state/engine';
 import { CALENDARS } from '../rules/calendar';
 import { BRELAND, SHARN_START, type BrelishLocality } from '../rules/eberron';
 import { goTo } from './nav';
@@ -14,6 +14,7 @@ import { DetailCard } from './DetailTiers';
 export function SettingsTab() {
   return (
     <div className="grid">
+      <CampaignPreferences />
       <CampaignCard />
       <DetailCard />
       <RulesCard />
@@ -22,6 +23,30 @@ export function SettingsTab() {
       <LibrariesCard />
       <SaveCard />
     </div>
+  );
+}
+
+function CampaignPreferences() {
+  const s = useGame();
+  return (
+    <Card title="Campaign preferences">
+      <div className="form-row">
+        <Select label="Campaign setting" value={s.setting ?? 'generic'} onChange={(setting) => dispatch((st, ctx) => setCampaignSetting(st, ctx, setting))} options={[
+          { value: 'generic', label: 'Generic / homebrew' },
+          { value: 'eberron', label: 'Eberron' },
+          { value: 'forgotten-realms', label: 'Forgotten Realms' },
+        ]} />
+        <Select label="Campaign calendar" value={s.calendar.id} onChange={(id) => dispatch((st, ctx) => setCampaignCalendar(st, ctx, id))} options={Object.values(CALENDARS).map(({ id, name }) => ({ value: id, label: name }))} />
+        <Select label="Measurement units" value={s.settings.units} onChange={(units) => edit((d) => void (d.settings.units = units))} options={[
+          { value: 'metric', label: 'Metric (°C, km, m, kg, L)' },
+          { value: 'imperial', label: 'Imperial (°F, mi, ft, lb, gal)' },
+        ]} />
+        <Select label="Clock format" value={s.settings.clockFormat} onChange={(format) => edit((d) => void (d.settings.clockFormat = format))} options={[
+          { value: '24h', label: '24-hour (18:30)' },
+          { value: '12h', label: '12-hour (6:30 PM)' },
+        ]} />
+      </div>
+    </Card>
   );
 }
 
@@ -56,7 +81,7 @@ function RulesCard() {
         <Toggle checked={s.settings.autoRollSaves} onChange={(v) => set('autoRollSaves', v)} label="Roll saving throws for me" />
         <Rule>When this is off, saves wait on the Dashboard so players can roll their own dice.</Rule>
         <Toggle checked={s.settings.noTimepiece} onChange={(v) => set('noTimepiece', v)} label="Nobody has a timepiece: show the time as nature's cues" />
-        <Rule>The header and the time bar show the part of the day (Dawn, Mid-morning, Dusk and so on) instead of the exact clock. The DM can peek at the exact time on the Dashboard&apos;s Rest and the sky card. The calendar, date and time are set on the World tab.</Rule>
+        <Rule>The header and the time bar show the part of the day (Dawn, Mid-morning, Dusk and so on) instead of the exact clock. The DM can peek at the exact time under Adventure States → Rest &amp; time. Set the current date and time on the World tab.</Rule>
         <div className="form-row">
           <Num label="Stress removed per Long Rest" value={s.settings.stressPerLongRest} onChange={(v) => edit((d) => void (d.settings.stressPerLongRest = Math.max(0, Math.round(v))))} min={0} width={2} />
           <Num label="Fear removed per Long Rest" value={s.settings.fearPerLongRest} onChange={(v) => edit((d) => void (d.settings.fearPerLongRest = Math.max(0, Math.round(v))))} min={0} width={2} />

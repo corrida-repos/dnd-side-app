@@ -1,7 +1,7 @@
 /**
  * Rivals (Xanathar's Guide to Everything, "Downtime Revisited"): NPCs who work against the characters while
- * they're busy between adventures. Each time downtime is resolved, a rival advances one of its plans.
- * The ideas and moves here are short paraphrases; the effects on the tracker are table rules.
+ * they're busy between adventures. A rival's goals and assets inform plans that the DM can bring into play.
+ * The rival ideas are paraphrased from the book. The prompts are examples for the tracker.
  */
 export const RIVAL_IDEAS = [
   'A tax collector sure the party dodges its fees',
@@ -26,22 +26,34 @@ export const RIVAL_IDEAS = [
   'A corrupt official afraid of exposure',
 ];
 
-export type RivalMoveEffect = 'rumor' | 'sabotage' | 'bribe' | 'thugs' | 'legal' | 'none';
+export const RIVAL_SCOPES = { trade: 'Trade rival', personal: 'Personal foe', campaign: 'Campaign antagonist' } as const;
+export type RivalScope = keyof typeof RIVAL_SCOPES;
+export type RivalMoveMode = 'background' | 'scene';
 
-export const RIVAL_MOVES: { text: string; effect: RivalMoveEffect }[] = [
-  { text: 'spreads ugly rumors about the party', effect: 'rumor' },
-  { text: 'sabotages one of the party’s ventures', effect: 'sabotage' },
-  { text: 'bribes officials to watch the party closely', effect: 'bribe' },
-  { text: 'sends hired toughs to rough someone up and lift their purse', effect: 'thugs' },
-  { text: 'files a complaint that ends in a fine', effect: 'legal' },
-  { text: 'gathers allies and resources for a bigger move', effect: 'none' },
-  { text: 'turns a contact of the party against them', effect: 'none' },
-  { text: 'outbids the party on something they wanted', effect: 'none' },
-];
+export interface RivalMove {
+  at: number;
+  text: string;
+  mode: RivalMoveMode;
+  outcome?: string;
+}
 
-/** Pressure thresholds: at each one the rival is ready for something the DM plays out in person. */
-export const RIVAL_ESCALATION: Record<number, string> = {
-  3: 'is ready to strike directly (a confrontation, theft or public humiliation the DM plays out)',
-  6: 'makes a serious attempt to ruin or harm the party (an adventure-sized threat)',
-  9: 'goes all in: the conflict must be resolved one way or another',
+export const RIVAL_PROMPTS: Record<RivalScope, string[]> = {
+  trade: [
+    'Offer a supplier better terms in exchange for an exclusive contract.',
+    'Challenge the party for a license, market stall, or guild contract.',
+    'Call in a favor to sway customers or inspectors.',
+    'Offer a truce if the party yields a particular market.',
+  ],
+  personal: [
+    'Lean on a shared contact for information about the party.',
+    'Discredit an ally to draw the characters into an argument.',
+    'Force a confrontation over an old grievance.',
+    'Exploit an opening created by an unrelated event.',
+  ],
+  campaign: [
+    'Recruit a faction whose support is needed for the plan.',
+    'Secure a site, relic, or pledge needed for the next operation.',
+    'Exploit a crisis to drive apart the characters’ allies.',
+    'Attempt the decisive move once its prerequisites are in place.',
+  ],
 };

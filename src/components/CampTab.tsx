@@ -1,3 +1,4 @@
+import { MeasureInput, useUnits } from './Measurements';
 import { ArtCard, MusicianCard } from './ArtCard';
 import { useState } from 'react';
 import { useGame, dispatch, edit } from '../state/store';
@@ -12,7 +13,7 @@ import { fmtGp } from '../rules/money';
 import { formatClock, formatDuration, lightAt } from '../rules/calendar';
 import { autoAssign, maxWatchMinutes, WATCH_COUNTS, watchCapacity, watchMinutes } from '../rules/watch';
 import { TERRAIN } from '../rules/terrain';
-import { foodNeedLb, fmtLb, fmtWater, proficiencyBonus, ARMOR_LABEL, armorTime, BOIL_MINUTES, PURIFY_SPELL, TAINTED_DC } from '../rules/survival';
+import { foodNeedLb, proficiencyBonus, ARMOR_LABEL, armorTime, BOIL_MINUTES, PURIFY_SPELL, TAINTED_DC } from '../rules/survival';
 import { Card, Num, Pill, Select, Text, Toggle, Rule } from './common';
 import { POISON_HARVEST_DC } from '../rules/potions';
 import { ALCHEMIST, ALCHEMIST_FIRE_DC, IMPROVISED_COOK_DC, IMPROVISED_HARVEST_DC, IMPROVISED_TESTS, TEST_KIND_LABEL, toolTestsFor, type TestKind } from '../rules/tools';
@@ -54,12 +55,17 @@ export function CampTab() {
   );
 }
 
+export function CampSupplies() {
+  return <div className="grid"><MealsCard travel /><StoresCard /></div>;
+}
+
 function useCharOptions() {
   const s = useGame();
   return s.characters.map((c) => ({ value: c.id, label: c.name }));
 }
 
 function FireCard() {
+  const { measure } = useUnits();
   const s = useGame();
   const opts = useCharOptions();
   const pcs = s.characters.filter((c) => c.kind === 'pc');
@@ -119,26 +125,26 @@ function FireCard() {
           ) : s.fire.lit ? (
             warms && temp > (s.settings.coldNights ? s.settings.coldNightF : 0) ? (
               <span>
-                Warmth: no cold to fend off at {temp}°F. If it turns cold, it protects the camp down to {limit}°F{s.fire.sheltered ? ' in this sheltered pit' : ''}.
+                Warmth: no cold to fend off at {measure(temp, '°F')}. If it turns cold, it protects the camp down to {measure(limit, '°F')}{s.fire.sheltered ? ' in this sheltered pit' : ''}.
               </span>
             ) : warms ? (
               <span className="good-text">
-                Warmth: keeps the camp safe from extreme cold and cold nights at {temp}°F (down to {limit}°F{s.fire.sheltered ? ' in this sheltered pit' : ''}).
+                Warmth: keeps the camp safe from extreme cold and cold nights at {measure(temp, '°F')} (down to {measure(limit, '°F')}{s.fire.sheltered ? ' in this sheltered pit' : ''}).
               </span>
             ) : (
               <span className="bad-text">
-                Warmth: too cold for the fire to help at {temp}°F; it protects only down to {limit}°F{s.fire.sheltered ? '' : ' (a sheltered pit adds 10°F)'}. Extreme cold saves still apply.
+                Warmth: too cold for the fire to help at {measure(temp, '°F')}; it protects only down to {measure(limit, '°F')}{s.fire.sheltered ? '' : ` (a sheltered pit adds ${measure(10, 'deltaF')})`}. Extreme cold saves still apply.
               </span>
             )
           ) : (
-            <span>Warmth: once lit, keeps the camp safe from extreme cold and cold nights down to {limit}°F{s.fire.sheltered ? ' (sheltered pit)' : ' (10°F lower in a sheltered pit)'}. Travelers on the move don&apos;t benefit.</span>
+            <span>Warmth: once lit, keeps the camp safe from extreme cold and cold nights down to {measure(limit, '°F')}{s.fire.sheltered ? ' (sheltered pit)' : ` (${measure(10, 'deltaF')} lower in a sheltered pit)`}. Travelers on the move don&apos;t benefit.</span>
           )}
         </li>
         <li>
           🔦{' '}
           {s.fire.lit ? (
             <span className={night ? 'good-text' : ''}>
-              Light: night watchers see the camp clearly for the next {s.fire.fuelHours} h of fuel (until {formatClock((s.minutes + s.fire.fuelHours * 60) % 1440)}). A watch counts as lit only if the fuel lasts all of it.
+              Light: night watchers see the camp clearly for the next {s.fire.fuelHours} h of fuel (until {formatClock((s.minutes + s.fire.fuelHours * 60) % 1440, s.settings.clockFormat)}). A watch counts as lit only if the fuel lasts all of it.
             </span>
           ) : (
             <span>Light: unlit, watchers face Dim Light (twilight or a full moon) or Darkness: −5 to passive Perception, whether they see by Darkvision or can only listen. Darkvision lets them see in Dim Light as normal. Heavy rain or snow gives −5 whatever the light (it doesn&apos;t stack).</span>
@@ -146,7 +152,7 @@ function FireCard() {
           {night && s.fire.lit && <span className="warn-text"> At night it can also be seen from far off: +1 on the encounter check.</span>}
         </li>
         <li>
-          🍲 Cooking: makes raw food safe to eat and boils water safe to drink. Raw food in the stores: {fmtLb(rawFood)}; unpurified water: {s.stores.waterUnsafeGal} gal
+          🍲 Cooking: makes raw food safe to eat and boils water safe to drink. Raw food in the stores: {measure(rawFood, 'lb')}; unpurified water: {measure(s.stores.waterUnsafeGal, 'gal')}
           {s.characters.some((c) => c.waterUnsafe) ? ` and ${s.characters.filter((c) => c.waterUnsafe).length} waterskin(s)` : ''}.
         </li>
       </ul>
@@ -221,18 +227,19 @@ function FireCard() {
 }
 
 function StoresCard() {
+  const { measure } = useUnits();
   const s = useGame();
   const cap = E.waterContainers(s);
   const stored = Math.round((s.stores.waterGal + s.stores.waterUnsafeGal) * 10) / 10;
   return (
     <Card title="Camp stores">
       <div className="form-row">
-        <Num label="Food" value={s.stores.foodLb} onChange={(v) => edit((d) => void (d.stores.foodLb = v))} min={0} step={0.5} suffix="lb" width={4} />
-        <Num label="Water" value={s.stores.waterGal} onChange={(v) => edit((d) => void (d.stores.waterGal = v))} min={0} step={0.5} suffix="gal" width={4} />
+        <MeasureInput unit="lb" label="Food" value={s.stores.foodLb} onChange={(v) => edit((d) => void (d.stores.foodLb = v))} min={0} step={0.5} width={4} />
+        <MeasureInput unit="gal" label="Water" value={s.stores.waterGal} onChange={(v) => edit((d) => void (d.stores.waterGal = v))} min={0} step={0.5} width={4} />
       </div>
       <div className="form-row">
-        <Num label="Raw food" value={s.stores.foodRawLb} onChange={(v) => edit((d) => void (d.stores.foodRawLb = v))} min={0} step={0.5} suffix="lb" width={4} />
-        <Num label="Unpurified water" value={s.stores.waterUnsafeGal} onChange={(v) => edit((d) => void (d.stores.waterUnsafeGal = v))} min={0} step={0.5} suffix="gal" width={4} />
+        <MeasureInput unit="lb" label="Raw food" value={s.stores.foodRawLb} onChange={(v) => edit((d) => void (d.stores.foodRawLb = v))} min={0} step={0.5} width={4} />
+        <MeasureInput unit="gal" label="Unpurified water" value={s.stores.waterUnsafeGal} onChange={(v) => edit((d) => void (d.stores.waterUnsafeGal = v))} min={0} step={0.5} width={4} />
       </div>
       <Rule>Shared supplies. Foraged food arrives raw and foraged water unpurified. Party meals use safe stores first, then each person's rations or waterskin, and raw or unpurified supplies only as a last resort.</Rule>
       <div className="btn-row">
@@ -240,17 +247,17 @@ function StoresCard() {
           Refill all waterskins
         </button>
         <button disabled={!s.place.waterSource} onClick={() => dispatch((st, c) => E.fillBarrel(st, c, 5))}>
-          Fill 5 gal
+          Fill {measure(5, 'gal')}
         </button>
         {cap > 0 && (
           <button disabled={!s.place.waterSource || stored >= cap} onClick={() => dispatch((st, c) => E.fillBarrel(st, c, Math.round((cap - stored) * 10) / 10))}>
-            Fill every barrel and jug ({Math.max(0, Math.round((cap - stored) * 10) / 10)} gal)
+            Fill every barrel and jug ({measure(Math.max(0, Math.round((cap - stored) * 10) / 10), 'gal')})
           </button>
         )}
       </div>
       {cap > 0 ? (
         <p className={`small ${stored > cap ? 'warn-text' : 'muted'}`}>
-          Barrels, jugs and pots the party carries or stores hold {cap} gal (2024 PHB: a Barrel holds 40 gallons, a Jug or Iron Pot 1). {stored > cap ? `The ${stored} gal in the stores needs more containers.` : ''}
+          Barrels, jugs and pots the party carries or stores hold {measure(cap, 'gal')} (2024 PHB: a Barrel holds {measure(40, 'gal')}, a Jug or Iron Pot {measure(1, 'gal')}). {stored > cap ? `The ${measure(stored, 'gal')} in the stores needs more containers.` : ''}
         </p>
       ) : stored > 0 ? (
         <p className="small muted">No Barrels or Jugs listed in any inventory or stash to hold the stored water (a Barrel holds 40 gallons).</p>
@@ -261,6 +268,7 @@ function StoresCard() {
 }
 
 function PurifyCard() {
+  const { measure } = useUnits();
   const s = useGame();
   const [caster, setCaster] = useState<string>(() => s.characters.find((c) => c.spells.some((x) => x.name.toLowerCase() === PURIFY_SPELL.toLowerCase()))?.id ?? '');
   const [mode, setMode] = useState<'ritual' | 'slot'>('ritual');
@@ -274,7 +282,7 @@ function PurifyCard() {
   return (
     <Card title={<span>Raw food and dirty water {dirty ? <Pill tone="warn">Needs purifying</Pill> : <Pill tone="good">All safe</Pill>}</span>}>
       <ul className="plain small">
-        <li>Raw food: {fmtLb(s.stores.foodRawLb)}</li>
+        <li>Raw food: {measure(s.stores.foodRawLb, 'lb')}</li>
         {s.characters
           .filter((c) => c.sick)
           .map((c) => (
@@ -285,7 +293,7 @@ function PurifyCard() {
               </button>
             </li>
           ))}
-        <li>Unpurified water: {s.stores.waterUnsafeGal} gal</li>
+        <li>Unpurified water: {measure(s.stores.waterUnsafeGal, 'gal')}</li>
         <li>Tainted waterskins: {skins.length ? skins.map((c) => c.name).join(', ') : 'none'}</li>
         <li>
           Water source here: {s.place.waterSource ? (s.place.waterQuality === 'clean' ? 'clean' : 'questionable') : 'none'}
@@ -444,7 +452,7 @@ function WatchCard() {
           <Toggle key={c.id} checked={pool.includes(c.id)} onChange={(v) => setPool(v ? [...pool, c.id] : pool.filter((x) => x !== c.id))} label={c.hireling ? `${c.name} (hireling)` : c.name} />
         ))}
       </div>
-      <p className="small muted">Times assume the Long Rest starts now, at {formatClock(s.minutes % 1440)}.</p>
+      <p className="small muted">Times assume the Long Rest starts now, at {formatClock(s.minutes % 1440, s.settings.clockFormat)}.</p>
       <div className="table-wrap">
         <table className="watch-table">
           <thead>
@@ -466,7 +474,7 @@ function WatchCard() {
                 <tr key={i}>
                   <td>
                     <b>{i + 1}</b> <span className="small">
-                      {formatClock(p.from % 1440)}–{formatClock(p.to % 1440)}
+                      {formatClock(p.from % 1440, s.settings.clockFormat)}–{formatClock(p.to % 1440, s.settings.clockFormat)}
                     </span>
                   </td>
                   {pcs.map((c) => {
@@ -518,7 +526,7 @@ function WatchCard() {
             <span className="field-label">{c.name}</span>
             <span className="inline-group">
               <Num value={c.passivePerception} onChange={(v) => edit((d) => void (d.characters.find((x) => x.id === c.id)!.passivePerception = Math.round(v)))} width={2} label="Passive" />
-              <Num value={c.darkvision} onChange={(v) => edit((d) => void (d.characters.find((x) => x.id === c.id)!.darkvision = Math.max(0, Math.round(v))))} step={30} width={3} label="Darkvision ft" />
+              <MeasureInput unit="ft" value={c.darkvision} onChange={(v) => edit((d) => void (d.characters.find((x) => x.id === c.id)!.darkvision = Math.max(0, v)))} step={30} width={3} label="Darkvision" />
               <Toggle checked={c.trance} onChange={(v) => edit((d) => void (d.characters.find((x) => x.id === c.id)!.trance = v))} label="Trance" />
             </span>
           </span>
@@ -547,13 +555,15 @@ function WatchCard() {
   );
 }
 
-function MealsCard() {
+function MealsCard({ travel = false }: { travel?: boolean }) {
+  const { measure, water } = useUnits();
   const s = useGame();
   const opts = useCharOptions();
   const [cook, setCook] = useState<string>('');
   return (
     <Card title="Meals" className="span-2">
       <div className="btn-row">
+        {!travel && <>
         <Select
           value={cook}
           onChange={setCook}
@@ -567,9 +577,11 @@ function MealsCard() {
             {s.settings.improvised ? `No Cook's Utensils: Wisdom (Survival) at DC ${IMPROVISED_COOK_DC} for a tasty meal (table rule).` : "No Cook's Utensils: plain fare, no check."}
           </span>
         )}
+        </>}
         <button onClick={() => dispatch((st, c) => E.partyEat(st, c, 'meal'))}>Cold meal for everyone</button>
         <button onClick={() => dispatch((st, c) => E.partyDrink(st, c, 'meal'))}>Everyone drinks</button>
       </div>
+      {!travel && <>
       <p className="small muted">
         Table rule. <b>Any hot meal</b> warms everyone who ate for 8 hours: Advantage on saves against extreme cold and cold nights. <b>A tasty meal</b> (the cook&apos;s check succeeds) also gives Advantage on forced-march saves, Stress −{MEAL_STRESS_RELIEF} and Temporary HP equal to the cook&apos;s Proficiency Bonus. <b>A feast</b> (a natural 20, or beating the DC by {FEAST_MARGIN}) gives Temporary HP equal to the cook&apos;s level plus Wisdom modifier, Stress −{FEAST_STRESS_RELIEF} and Fear −{FEAST_FEAR_RELIEF}.
       </p>
@@ -582,9 +594,10 @@ function MealsCard() {
           Smoke meat into Rations (4 h)
         </button>
         <span className="small muted">
-          Table rule: Survival or Cook&apos;s Utensils, DC {CURE_DC}. Every {CURE_LB_PER_RATION} lb of meat from the stores (up to {CURE_MAX_LB} lb a batch) becomes a day of Rations that keeps and sells for 5 SP; half on a failure.
+          Table rule: Survival or Cook&apos;s Utensils, DC {CURE_DC}. Every {measure(CURE_LB_PER_RATION, 'lb')} of meat from the stores (up to {measure(CURE_MAX_LB, 'lb')} a batch) becomes a day of Rations that keeps and sells for 5 SP; half on a failure.
         </span>
       </div>
+      </>}
       <div className="table-wrap">
         <table>
           <thead>
@@ -610,14 +623,14 @@ function MealsCard() {
                       </button>
                     )}
                   </td>
-                  <td>{fmtLb(c.ateLbToday)}</td>
-                  <td>{fmtLb(c.rationsLb)}</td>
-                  <td>{fmtWater(c.drankPintsToday)}</td>
+                  <td>{measure(c.ateLbToday, 'lb')}</td>
+                  <td>{measure(c.rationsLb, 'lb')}</td>
+                  <td>{water(c.drankPintsToday)}</td>
                   <td>
-                    {fmtWater(c.waterPints)} / {fmtWater(c.waterCapacityPints)}
+                    {water(c.waterPints)} / {water(c.waterCapacityPints)}
                   </td>
                   <td className="btn-row tight">
-                    <button onClick={() => dispatch((st, cx) => E.eat(st, cx, c.id, half, 'rations'))}>Eat ration ({fmtLb(half)})</button>
+                    <button onClick={() => dispatch((st, cx) => E.eat(st, cx, c.id, half, 'rations'))}>Eat ration ({measure(half, 'lb')})</button>
                     <button onClick={() => dispatch((st, cx) => E.eat(st, cx, c.id, half, 'stores'))}>Eat from stores</button>
                     <button onClick={() => dispatch((st, cx) => E.drink(st, cx, c.id, 2, 'personal'))}>Drink 2 pt</button>
                     <button onClick={() => dispatch((st, cx) => E.drink(st, cx, c.id, 2, 'stores'))}>Drink from stores</button>
@@ -663,6 +676,7 @@ function ForageCard() {
 }
 
 function HuntCard() {
+  const { measure } = useUnits();
   const s = useGame();
   const [source, setSource] = useState<'game' | 'bestiary'>('game');
   const [query, setQuery] = useState('');
@@ -701,7 +715,7 @@ function HuntCard() {
           <p className="calc small">
             {isEdible(cr) ? (
               <>
-                About <b>{MEAT_LB[cr.size] * count} lb</b> of raw meat in {formatDuration(BUTCHER_MINUTES[cr.size] * count)}
+                About <b>{measure(MEAT_LB[cr.size] * count, 'lb')}</b> of raw meat in {formatDuration(BUTCHER_MINUTES[cr.size] * count)}
                 {yieldsHide(cr) ? `, plus ${count} hide${count > 1 ? 's' : ''} for crafting` : ''}
                 {trophyFor(cr) ? `, and on a clean job ${count > 1 ? `${count} trophies` : 'a trophy'} (${trophyFor(cr)!.parts}) worth ${fmtGp(trophyFor(cr)!.valueGp)} each` : ''}.{STRANGE_TYPES.includes(cr.type.toLowerCase()) ? ' Strange meat: ask your DM.' : ''}
               </>
@@ -715,7 +729,7 @@ function HuntCard() {
         </>
       )}
       <Rule>
-        Table rule: meat by size is Tiny 1 lb, Small 10, Medium 50, Large 200, Huge 1,000, Gargantuan 4,000. It lands in the camp stores as <b>raw food</b>, so cook it before eating. With a butcher, a DC {BUTCHER_DC} Wisdom
+        Table rule: meat by size is Tiny {measure(1, 'lb')}, Small {measure(10, 'lb')}, Medium {measure(50, 'lb')}, Large {measure(200, 'lb')}, Huge {measure(1000, 'lb')}, Gargantuan {measure(4000, 'lb')}. It lands in the camp stores as <b>raw food</b>, so cook it before eating. With a butcher, a DC {BUTCHER_DC} Wisdom
         (Survival) check stops half the meat going to waste. Constructs, elementals, oozes and undead give nothing.{' Table rule: a clean job on a Medium or bigger beast, monstrosity or dragon keeps its trophy parts, worth 2 GP (Medium), 10 (Large), 50 (Huge) or 200 (Gargantuan) times its Challenge Rating (at least 1). Sell them, or keep them to mount.'}
       </Rule>
       <WaysAround topic={'hunting'} />
@@ -996,7 +1010,7 @@ function TameCard() {
           <div className="form-row">
             <Text label="Call it" value={name} onChange={setName} placeholder={cr.name} />
             <Num label="Intelligence" value={int} onChange={(v) => setInt(Math.max(1, Math.round(v)))} min={1} max={30} width={3} />
-            <Num label="Speed" value={speed} onChange={(v) => setSpeed(Math.max(0, Math.round(v)))} min={0} suffix="ft" width={3} />
+            <MeasureInput unit="ft" label="Speed" value={speed} onChange={(v) => setSpeed(Math.max(0, v))} min={0} width={3} />
             <Select label="Tamer" value={tamer?.id ?? ''} onChange={setWho} options={tamers.map((c) => ({ value: c.id, label: c.name }))} />
             <Select
               label="Its attitude"
@@ -1124,24 +1138,25 @@ function TestCard() {
 }
 
 function RulesCard() {
+  const { measure } = useUnits();
   return (
     <Card title="Survival rules at a glance" className="span-2">
       <div className="rules-grid">
         <div>
           <h3>Dehydration</h3>
-          <p>Each day a creature needs water by size: Tiny ¼ gal, Small or Medium 1 gal, Large 4, Huge 16, Gargantuan 64. Drinking less than half gives 1 Exhaustion level at the end of the day. That Exhaustion can&apos;t be removed until the creature drinks a full day&apos;s water.</p>
+          <p>Each day a creature needs water by size: Tiny {measure(0.25, 'gal')}, Small or Medium {measure(1, 'gal')}, Large {measure(4, 'gal')}, Huge {measure(16, 'gal')}, Gargantuan {measure(64, 'gal')}. Drinking less than half gives 1 Exhaustion level at the end of the day. That Exhaustion can&apos;t be removed until the creature drinks a full day&apos;s water.</p>
         </div>
         <div>
           <h3>Malnutrition</h3>
-          <p>Each day a creature needs food by size: Tiny ¼ lb, Small or Medium 1 lb, Large 4, Huge 16, Gargantuan 64. Eating something but less than half means a DC 10 Con save, or 1 Exhaustion level. After 5 days with nothing, the creature gains 1 level at the end of that day and every day after.</p>
+          <p>Each day a creature needs food by size: Tiny {measure(0.25, 'lb')}, Small or Medium {measure(1, 'lb')}, Large {measure(4, 'lb')}, Huge {measure(16, 'lb')}, Gargantuan {measure(64, 'lb')}. Eating something but less than half means a DC 10 Con save, or 1 Exhaustion level. After 5 days with nothing, the creature gains 1 level at the end of that day and every day after.</p>
         </div>
         <div>
           <h3>Exhaustion</h3>
-          <p>Each level: −2 to D20 Tests and −5 ft Speed. Level 6 is death. Finishing a Long Rest removes 1 level.</p>
+          <p>Each level: −2 to D20 Tests and {measure(-5, 'ft')} Speed. Level 6 is death. Finishing a Long Rest removes 1 level.</p>
         </div>
         <div>
           <h3>Extreme temperatures</h3>
-          <p>At 0 °F or below: DC 10 Con save each hour. At 100 °F or above with no water: Con save each hour, starting at DC 5 and going up by 1 each hour. A failure means 1 Exhaustion level.</p>
+          <p>At {measure(0, '°F')} or below: DC 10 Con save each hour. At {measure(100, '°F')} or above with no water: Con save each hour, starting at DC 5 and going up by 1 each hour. A failure means 1 Exhaustion level.</p>
         </div>
       </div>
     </Card>
@@ -1182,6 +1197,7 @@ function PoisonHarvestCard() {
 
 /** Tents, shovels, hunting traps, an alarm line and anything spread on the ground. */
 function CampGearCard() {
+  const { measure } = useUnits();
   const s = useGame();
   const pcs = s.characters.filter((c) => c.kind !== 'mount' && E.alive(c));
   const [diggers, setDiggers] = useState<string[]>([]);
@@ -1234,7 +1250,7 @@ function CampGearCard() {
       <h3>Hunting Traps</h3>
       {set.length > 0 && (
         <div className="btn-row tight">
-          <span className="small">{set.reduce((a, t) => a + t.qty, 0)} set near camp since {formatClock(set[0].setAt % 1440)}.</span>
+          <span className="small">{set.reduce((a, t) => a + t.qty, 0)} set near camp since {formatClock(set[0].setAt % 1440, s.settings.clockFormat)}.</span>
           <button className="small" onClick={() => dispatch((st, cx) => E.checkTraps(st, cx))}>
             Check and collect (10 min)
           </button>
@@ -1297,7 +1313,7 @@ function CampGearCard() {
             })}
           </div>
           <p className="small muted">
-            Table rules for doing without: a makeshift torch burns about 30 minutes; a lean-to (or a snow trench in deep snow) sleeps two like a Tent; a bed of boughs counts as a Blanket tonight; a hide waterskin holds 4 pints; vine cord
+            Table rules for doing without: a makeshift torch burns about 30 minutes; a lean-to (or a snow trench in deep snow) sleeps two like a Tent; a bed of boughs counts as a Blanket tonight; a hide waterskin holds {measure(4, 'pt')}; vine cord
             bursts at DC 15. Lean-tos and bedding stay behind when the party moves on. Bare terrain (desert, arctic without snow, underground, at sea, in town) has nothing to work with.
           </p>
         </>
@@ -1315,7 +1331,7 @@ function CampGearCard() {
       )}
       <Rule>
         2024 PHB: a Tent sleeps two Small or Medium creatures; a Shovel digs a 5-foot hole in an hour; a Hunting Trap holds whatever steps on it (DC 13 Dexterity save); Caltrops and Ball Bearings take 10 minutes to gather up. Table rules: digging by
-        hand takes four times as long; a trap left out overnight catches small game on a d20 roll of {TRAP_CATCH_ON}+ (1d4 + 1 lb of raw meat, and a pelt worth 2 SP, or 1 time in 6 a fine fur worth 2 GP); a Bell on a String or Rope rings when crossed. Traps and the alarm are packed up when the party moves
+        hand takes four times as long; a trap left out overnight catches small game on a d20 roll of {TRAP_CATCH_ON}+ ((1d4 + 1) × {measure(1, 'lb')} of raw meat, and a pelt worth 2 SP, or 1 time in 6 a fine fur worth 2 GP); a Bell on a String or Rope rings when crossed. Traps and the alarm are packed up when the party moves
         on, and anything still on the ground is left behind.
       </Rule>
     </Card>

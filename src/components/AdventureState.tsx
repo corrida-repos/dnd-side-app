@@ -11,13 +11,6 @@ const options = (Object.keys(ADVENTURE_STATES) as AdventureState[]).map((value) 
   label: ADVENTURE_STATES[value],
 }));
 
-const tools: Record<AdventureState, { tab: string; label: string }[]> = {
-  travel: [{ tab: 'travel', label: 'Pace, navigation & journey' }, { tab: 'camp', label: 'Food & water' }],
-  combat: [{ tab: 'encounters', label: 'Encounter handoff' }],
-  nature: [{ tab: 'camp', label: 'Shelter, foraging & watches' }],
-  town: [{ tab: 'money', label: 'Services, lodging & trade' }, { tab: 'downtime', label: 'Downtime projects' }],
-};
-
 export function AdventureStateCard({ character }: { character?: Character }) {
   const s = useGame();
   const active = adventureStateOf(s, character);
@@ -28,16 +21,13 @@ export function AdventureStateCard({ character }: { character?: Character }) {
   return (
     <Card title={character ? 'Adventure state' : 'Party adventure state'}>
       <Select<AdventureState | 'auto'>
-        label={character ? `Adventure state for ${character.name}` : s.tacticalEncounter ? 'Party default after the encounter' : 'Party default'}
+        label={character ? `Adventure state for ${character.name}` : s.tacticalEncounter ? 'Party state after the encounter' : 'Current state'}
         value={value}
         options={[{ value: 'auto', label: character ? 'Follow party' : 'Follow location and encounter' }, ...options]}
         onChange={(next) => dispatch((st, ctx) => setAdventureState(st, ctx, next === 'auto' ? undefined : next, character?.id), 'the adventure state change')}
       />
       <h3>{ADVENTURE_STATES[active]}</h3>
-      {active === 'combat' && <p className="small muted">Resolve the fight at the table or in your combat tool. Record HP, conditions, and resources here.</p>}
-      <div className="btn-row tight">
-        {tools[active].map(({ tab, label }) => <button className="small" key={tab} onClick={() => open(tab)}>{label}</button>)}
-      </div>
+      {character && <button className="small" onClick={() => open('adventure')}>Open Adventure States</button>}
       {!character && s.characters.some((c) => adventureStateOf(s, c) !== partyState) && (
         <ul className="plain small">
           {s.characters.filter((c) => adventureStateOf(s, c) !== partyState).map((c) => (

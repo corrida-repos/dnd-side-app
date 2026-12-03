@@ -16,7 +16,7 @@ export function BrelandCard() {
   const ticket = s.passage;
   const booked = BRELAND_ROUTES.find((route) => route.id === ticket?.routeId);
   const canBook = s.characters.some((c) => c.kind !== 'mount' && E.alive(c));
-  const when = (departure: number) => `${formatClock(departure % E.MIN_PER_DAY)}${departure >= (s.dayIndex + 1) * E.MIN_PER_DAY ? ' tomorrow' : ''}`;
+  const when = (departure: number) => `${formatClock(departure % E.MIN_PER_DAY, s.settings.clockFormat)}${departure >= (s.dayIndex + 1) * E.MIN_PER_DAY ? ' tomorrow' : ''}`;
   return (
     <Card title={profile.name} className="span-2">
       <p className="small muted">{profile.district} · {profile.authority}</p>

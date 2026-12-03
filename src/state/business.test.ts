@@ -125,3 +125,50 @@ describe('speeding up other manual work', () => {
     expect(s.projects[1].done).toBe(true);
   });
 });
+
+describe('running a franchise', () => {
+  function ready(gp: number) {
+    let s = createDefaultState(() => 0);
+    s.characters = [
+      newCharacter({ name: 'Owner', gp, needsFood: false, needsWater: false }),
+      newCharacter({ name: 'Partner', needsFood: false, needsWater: false }),
+    ];
+    s.settings.sleepDeprivation = false;
+    s.settings.encounters = false;
+    s = E.addBusiness(s, ctx(), 'The Well Fed', s.characters[0].id, 5, undefined, 'Inn, town or city');
+    s = E.startFranchise(s, ctx(), s.businesses[0].id, 2, 120);
+    const f = s.businesses[0].franchise!;
+    f.sites.push({ id: 'farm', name: 'Supply farm', gp: 20 });
+    return { s, id: s.businesses[0].id };
+  }
+
+  it('combines branch costs and workdays and settles at midnight only once', () => {
+    const { s, id } = ready(1000);
+    const due = s.businesses[0].franchise!.nextCloseDay;
+    s.dayIndex = due - 1;
+    s.minutes = 1439;
+    let current = E.recordFranchiseWork(s, ctx(), id, s.characters[0].id);
+    current = E.recordFranchiseWork(current, ctx(), id, s.characters[0].id);
+    current.businesses[0].franchise!.staff = [{ id: 'manager', name: 'Manager' }];
+    current = E.recordFranchiseWork(current, ctx(), id, 'f:manager');
+    expect(current.businesses[0].franchise!.work).toHaveLength(2);
+    current.businesses[0].franchise!.adjustment = -25;
+    // d100 59 + 2 = 61. A 100% discount plus 25% more pays a quarter of the rank-adjusted 210 GP.
+    current = E.advance(current, ctx(0.585), 1);
+    expect(current.dayIndex).toBe(due);
+    expect(current.characters[0].gp).toBe(1052.5);
+    expect(current.businesses[0].franchise).toMatchObject({ work: [], adjustment: 0 });
+    expect(E.advance(current, ctx(0.585), 1).characters[0].gp).toBe(1052.5);
+  });
+
+  it('closes with zero workdays, charges a default fee and records a complication', () => {
+    const { s } = ready(0);
+    s.dayIndex = s.businesses[0].franchise!.nextCloseDay - 1;
+    s.minutes = 1439;
+    const next = E.advance(s, ctx(0), 1);
+    expect(next.businesses[0].franchise).toMatchObject({
+      arrearsGp: 603.75, missedPayments: 1, complication: expect.stringMatching(/rival/),
+    });
+    expect(next.characters[0].gp).toBe(0);
+  });
+});

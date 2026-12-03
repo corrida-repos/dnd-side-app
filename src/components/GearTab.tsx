@@ -1,3 +1,5 @@
+import { formatClockText } from '../rules/calendar';
+import { MeasureInput, useUnits } from './Measurements';
 import { useState } from 'react';
 import { useGame, dispatch, edit } from '../state/store';
 import * as E from '../state/engine';
@@ -151,7 +153,7 @@ function KnowledgePanel({ c, it }: { c: Character; it: MagicItem }) {
         <ul className="log small">
           {(it.findings ?? []).map((f) => (
             <li key={f.id}>
-              <span className="muted">{f.stamp}</span> <b>{STUDY_LABEL[f.method]}:</b> {f.text}
+              <span className="muted">{formatClockText(f.stamp, s.settings.clockFormat)}</span> <b>{STUDY_LABEL[f.method]}:</b> {f.text}
             </li>
           ))}
         </ul>
@@ -213,6 +215,7 @@ function AmmoBlock({ c }: { c: Character }) {
 }
 
 function InventoryBlock({ c }: { c: Character }) {
+  const { measure, amount } = useUnits();
   const s = useGame();
   const [text, setText] = useState('');
   const load = E.carriedLoad(s, c);
@@ -226,18 +229,18 @@ function InventoryBlock({ c }: { c: Character }) {
       </h3>
       <div className="hp-line">
         <b>
-          {load.total} / {load.capacity} lb
+          {amount(load.total, 'lb')} / {measure(load.capacity, 'lb')}
         </b>
         <Meter value={load.total} max={load.capacity} tone={tone} />
         {c.kind !== 'mount' && <Num label="Strength" value={c.strScore} onChange={(v) => setChar(c.id, (x) => void (x.strScore = Math.max(1, Math.round(v))))} min={1} max={30} width={2} />}
         {c.kind === 'mount' && (
-          <Num label="Capacity" value={load.capacity} onChange={(v) => setChar(c.id, (x) => void (x.carryCapacity = Math.max(0, Math.round(v))))} min={0} suffix="lb" width={5} />
+          <MeasureInput unit="lb" label="Capacity" value={load.capacity} onChange={(v) => setChar(c.id, (x) => void (x.carryCapacity = Math.max(0, v)))} min={0} width={5} />
         )}
       </div>
       <p className="small muted">
-        Gear {Math.round(load.gear * 10) / 10} lb · food {load.food} lb ({RATION_WEIGHT} lb per day of Rations) · water {Math.round(load.water)} lb
-        {load.coins ? ` · coins ${Math.round(load.coins * 10) / 10} lb` : ''}
-        {load.magic ? ` · magic items ${load.magic} lb` : ''}. {LOAD_LABEL[load.level]}.
+        Gear {measure(Math.round(load.gear * 10) / 10, 'lb')} · food {measure(load.food, 'lb')} ({measure(RATION_WEIGHT, 'lb')} per day of Rations) · water {measure(Math.round(load.water), 'lb')}
+        {load.coins ? ` · coins ${measure(Math.round(load.coins * 10) / 10, 'lb')}` : ''}
+        {load.magic ? ` · magic items ${measure(load.magic, 'lb')}` : ''}. {LOAD_LABEL[load.level]}.
       </p>
       {c.inventory.length > 0 && (
         <details>
@@ -256,7 +259,7 @@ function InventoryBlock({ c }: { c: Character }) {
                   {i.container && (
                     <Pill tone="info" title={i.container.note}>
                       {i.container.weightless ? 'weightless inside' : 'container'}
-                      {i.container.capacityLb ? `: ${E.containerLoad(c.inventory, i.id)}/${i.container.capacityLb} lb` : ''}
+                      {i.container.capacityLb ? `: ${amount(E.containerLoad(c.inventory, i.id), 'lb')}/${measure(i.container.capacityLb, 'lb')}` : ''}
                     </Pill>
                   )}
                   {i.damaged && <Pill tone="bad" title="Torn, cracked or broken: see Damaged gear below">damaged</Pill>}{' '}
@@ -296,7 +299,7 @@ function InventoryBlock({ c }: { c: Character }) {
                     />
                   )}
                   <Num value={i.qty} onChange={(v) => set(i.id, (x) => void (x.qty = Math.max(0, Math.round(v))))} min={0} width={2} />
-                  <Num value={i.weight} onChange={(v) => set(i.id, (x) => ((x.weight = Math.max(0, v)), (x.source = 'manual')))} min={0} step={0.5} suffix="lb" width={3} />
+                  <MeasureInput unit="lb" value={i.weight} onChange={(v) => set(i.id, (x) => ((x.weight = Math.max(0, v)), (x.source = 'manual')))} min={0} step={0.5} width={3} />
                   <button className="ghost tiny" aria-label={`Remove ${i.name}`} onClick={() => setChar(c.id, (x) => void (x.inventory = x.inventory.filter((y) => y.id !== i.id)))}>
                     ✕
                   </button>
@@ -326,7 +329,7 @@ function InventoryBlock({ c }: { c: Character }) {
         </button>
       </div>
       <Rule>
-        No weights needed: each item is looked up in the 2024 PHB equipment list, guessed from its name, or set to 1 lb. A weight in the pasted text is used as is, and you can correct any line. Rations, water and
+        No weights needed: each item is looked up in the 2024 PHB equipment list, guessed from its name, or set to {measure(1, 'lb')}. A weight in the pasted text is used as is, and you can correct any line. Rations, water and
         coins (50 to a pound) are added from the tracker. An equipment pack (Explorer&apos;s, Dungeoneer&apos;s and the rest) opens into its 2024 PHB contents, and Rations and Waterskins you add go straight to food and water. Add &quot;value unknown&quot; to a line (e.g. &quot;Diamond (300 GP, value unknown)&quot;) to keep its value from the party until it&apos;s appraised.
       </Rule>
     </>
@@ -590,7 +593,7 @@ function DyingBlock({ c }: { c: Character }) {
   if (c.stable)
     return (
       <p className="small warn-text">
-        Unconscious but <b>stable</b>. Regains 1 HP {c.wakesAt != null ? `in ${formatDuration(Math.max(0, c.wakesAt - now))} (at ${formatClock(c.wakesAt % 1440)})` : 'soon'}, or right away if healed. Taking damage makes them dying again.
+        Unconscious but <b>stable</b>. Regains 1 HP {c.wakesAt != null ? `in ${formatDuration(Math.max(0, c.wakesAt - now))} (at ${formatClock(c.wakesAt % 1440, s.settings.clockFormat)})` : 'soon'}, or right away if healed. Taking damage makes them dying again.
       </p>
     );
   if (!c.dying) return null;

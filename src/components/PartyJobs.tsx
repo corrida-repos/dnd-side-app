@@ -1,3 +1,4 @@
+import { useUnits } from './Measurements';
 import { useState } from 'react';
 import { useGame, edit } from '../state/store';
 import { Card, Pill } from './common';
@@ -81,6 +82,7 @@ export function PartyJobsCard() {
 }
 
 function JobRow({ job }: { job: PartyJob }) {
+  const { measureText } = useUnits();
   const pill = STATUS_PILL[job.status];
   const tone = job.status === 'open' ? 'warn' : 'info';
   return (
@@ -91,7 +93,7 @@ function JobRow({ job }: { job: PartyJob }) {
           <span className="small muted">({job.source})</span>
         </div>
         {job.progress && <div className="small">{job.progress}</div>}
-        <div className="small muted">{job.what}</div>
+        <div className="small muted">{measureText(job.what)}</div>
         {job.holders.length > 0 && (
           <div className="small">
             On it:{' '}

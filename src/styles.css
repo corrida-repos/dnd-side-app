@@ -1383,3 +1383,12 @@ button.dm-more-btn.open {
     flex: none;
   }
 }
+
+.dungeon-map-scroll { overflow: auto; margin-block: .75rem; }
+.dungeon-map { display: grid; width: max-content; grid-auto-rows: 2.4rem; align-items: stretch; }
+.dungeon-room { justify-self: stretch; align-self: stretch; }
+.dungeon-room.visited { border-style: dashed; }
+.dungeon-room[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -3px; }
+.dungeon-link { place-self: center stretch; border-block-start: 1px solid currentColor; text-align: center; font-size: .75rem; }
+.dungeon-link.vertical { place-self: stretch center; border-block-start: 0; border-inline-start: 1px solid currentColor; }
+.dungeon-link.secret { border-style: dashed; }

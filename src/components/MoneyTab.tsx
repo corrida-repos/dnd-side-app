@@ -1,3 +1,4 @@
+import { MeasureInput, useUnits } from './Measurements';
 import { MapCommissionsCard } from './MapCommissionsCard';
 import { ArtMarketCard } from './ArtCard';
 import { GALIFAR_COINS } from '../rules/eberron';
@@ -9,7 +10,7 @@ import * as E from '../state/engine';
 import { fmtGp, HIRELING_WAGE, LIFESTYLE_GP, LIFESTYLE_LABEL, MEAL_GP, MEALS_PER_DAY, MOUNT_PRESETS, FEED_GP_PER_DAY, type Lifestyle } from '../rules/money';
 
 type Tier = Exclude<Lifestyle, 'wretched'>;
-import { foodNeedLb, fmtLb, WATER_GAL_PER_DAY } from '../rules/survival';
+import { foodNeedLb, WATER_GAL_PER_DAY } from '../rules/survival';
 import { Card, Num, Pill, Select, Text, Toggle, Rule } from './common';
 import { useGate } from './gate';
 import { HIRELING_ROLES, MESSENGER_GP_PER_MILE, type HirelingRole } from '../rules/hirelings';
@@ -49,6 +50,7 @@ export function MoneyTab() {
 }
 
 function PurseCard() {
+  const { measure } = useUnits();
   const s = useGame();
   const pcs = s.characters.filter((c) => c.kind !== 'mount');
   const [amt, setAmt] = useState(10);
@@ -99,7 +101,7 @@ function PurseCard() {
                   <div className="small">
                     Worth {fmtGp(purseValue(c.purse))}
                     {c.gp < purseValue(c.purse) - 0.001 && <span className="bad-text"> · owes {fmtGp(purseValue(c.purse) - c.gp)}</span>}
-                    {s.settings.coinWeight && <span className="muted"> · {Math.round((coinCount(c.purse) / 50) * 10) / 10} lb of coins</span>}
+                    {s.settings.coinWeight && <span className="muted"> · {measure(Math.round((coinCount(c.purse) / 50) * 10) / 10, 'lb')} of coins</span>}
                   </div>
                 </td>
                 <td>
@@ -274,6 +276,8 @@ function SidekickCard() {
 }
 
 function HirelingsCard() {
+  const { measure } = useUnits();
+  const messengerRate = `2 CP per ${measure(1, 'miles')}`;
   const s = useGame();
   const pcs = s.characters.filter((c) => c.kind !== 'mount');
   const [role, setRole] = useState<HirelingRole>('guard');
@@ -323,7 +327,7 @@ function HirelingsCard() {
                 )}
                 {h.role === 'messenger' && h.active && (
                   <>
-                    <Num value={miles} onChange={(v) => setMiles(Math.max(1, Math.round(v)))} min={1} suffix="miles" width={4} />
+                    <MeasureInput unit="miles" value={miles} onChange={(v) => setMiles(Math.max(1, v))} min={1} width={4} />
                     <button className="small" onClick={() => dispatch((st, cx) => E.sendMessage(st, cx, h.id, miles, h.payer))}>
                       Send a message ({h.volunteer ? 'unpaid' : fmtGp(miles * MESSENGER_GP_PER_MILE)})
                     </button>
@@ -352,9 +356,9 @@ function HirelingsCard() {
           setName('');
         }}
       >
-        {volunteer ? 'Add' : 'Hire'} {name.trim() || info.label} ({volunteer ? 'unpaid' : role === 'messenger' ? '2 CP per mile' : `${fmtGp(info.skilled ? HIRELING_WAGE.skilled : HIRELING_WAGE.untrained)}/day`})
+        {volunteer ? 'Add' : 'Hire'} {name.trim() || info.label} ({volunteer ? 'unpaid' : role === 'messenger' ? messengerRate : `${fmtGp(info.skilled ? HIRELING_WAGE.skilled : HIRELING_WAGE.untrained)}/day`})
       </button>
-      <Rule>Skilled hirelings cost 2 GP a day and untrained ones 2 SP, charged at midnight. Messengers charge 2 CP per mile instead.</Rule>
+      <Rule>Skilled hirelings cost 2 GP a day and untrained ones 2 SP, charged at midnight. Messengers charge {messengerRate} instead.</Rule>
       <WaysAround topic={'hirelings'} />
     </Card>
   );
@@ -411,6 +415,7 @@ function LoyaltyCard() {
 }
 
 function MountsCard() {
+  const { measure } = useUnits();
   const s = useGame();
   const mounts = s.characters.filter((c) => c.kind === 'mount');
   const pcs = s.characters.filter((c) => c.kind !== 'mount');
@@ -433,7 +438,7 @@ function MountsCard() {
             <span>
               <b>{m.name}</b>{' '}
               <span className="muted small">
-                {m.size}, Speed {m.speed} ft · needs {fmtLb(foodNeedLb(m))} food and {WATER_GAL_PER_DAY[m.size]} gal water a day · carrying {fmtLb(m.rationsLb)} feed (
+                {m.size}, Speed {measure(m.speed, 'ft')} · needs {measure(foodNeedLb(m), 'lb')} food and {measure(WATER_GAL_PER_DAY[m.size], 'gal')} water a day · carrying {measure(m.rationsLb, 'lb')} feed (
                 {(m.rationsLb / foodNeedLb(m)).toFixed(1)} days)
               </span>{' '}
               {m.exhaustion > 0 && <Pill tone="warn">Exhaustion {m.exhaustion}</Pill>}

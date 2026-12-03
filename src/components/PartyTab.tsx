@@ -1,3 +1,5 @@
+import { formatClockText } from '../rules/calendar';
+import { MeasureInput, useUnits } from './Measurements';
 import { useEffect, useState } from 'react';
 import { ABILITY_LABEL, SADDLE_LABEL, SKILLS, abilityScore, needsExoticSaddle, toolNamed, type AbilityKey, type Saddle } from '../rules/gear';
 import { useGame, edit, dispatch } from '../state/store';
@@ -39,6 +41,7 @@ export function AddCharacter() {
 }
 
 function StatusHistory({ c }: { c: Character }) {
+  const { measureText } = useUnits();
   const s = useGame();
   const [all, setAll] = useState(false);
   const mine = s.statusLog.filter((e) => e.charId === c.id);
@@ -52,7 +55,7 @@ function StatusHistory({ c }: { c: Character }) {
       <ul className="log">
         {(all ? mine : mine.slice(0, 8)).map((e) => (
           <li key={e.id} className={`log-${e.tone}`}>
-            <span className="muted small">{e.stamp}</span> {e.text}
+            <span className="muted small">{formatClockText(e.stamp, s.settings.clockFormat)}</span> {formatClockText(measureText(e.text), s.settings.clockFormat)}
             <span className="sense">{senseText(s, [e.charId], e.sense)}</span>
           </li>
         ))}
@@ -137,6 +140,7 @@ function ExhaustionEditor({ c, set }: { c: Character; set: (patch: Partial<Chara
 const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 export function CharacterCard({ c }: { c: Character }) {
+  const { measure } = useUnits();
   // A new character opens on the sheet to fill in; after that, the sheet stays folded behind the trackers used in play.
   const [sheetOpen, setSheetOpen] = useState(() => c.name === 'New adventurer' || c.name.trim() === '');
   const set = (patch: Partial<Character>) =>
@@ -288,12 +292,12 @@ export function CharacterCard({ c }: { c: Character }) {
 
       <h3>Food and water</h3>
       <div className="form-row">
-        <Num label="Rations" value={c.rationsLb} onChange={(v) => set({ rationsLb: v })} min={0} step={0.5} suffix="lb" width={4} />
-        <Num label="Water" value={c.waterPints} onChange={(v) => set({ waterPints: v })} min={0} step={1} suffix="pt" width={3} />
-        <Num label="Can carry" value={c.waterCapacityPints} onChange={(v) => set({ waterCapacityPints: v })} min={0} step={4} suffix="pt" width={3} />
+        <MeasureInput unit="lb" label="Rations" value={c.rationsLb} onChange={(v) => set({ rationsLb: v })} min={0} step={0.5} width={4} />
+        <MeasureInput unit="pt" label="Water" value={c.waterPints} onChange={(v) => set({ waterPints: v })} min={0} step={1} width={3} />
+        <MeasureInput unit="pt" label="Can carry" value={c.waterCapacityPints} onChange={(v) => set({ waterCapacityPints: v })} min={0} step={4} width={3} />
       </div>
       <Rule>
-        Needs {foodNeedLb(c)} lb of food and {WATER_GAL_PER_DAY[c.size]} gal ({WATER_GAL_PER_DAY[c.size] * 8} pt) of water a day. A Waterskin holds 4 pints, and a Ration is 1 lb.
+        Needs {measure(foodNeedLb(c), 'lb')} of food and {measure(WATER_GAL_PER_DAY[c.size], 'gal')} of water a day. A Waterskin holds {measure(4, 'pt')}, and a Ration is {measure(1, 'lb')}.
       </Rule>
       <div className="chips">
         <Toggle checked={c.needsFood} onChange={(v) => set({ needsFood: v })} label="Needs food" />

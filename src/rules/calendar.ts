@@ -189,10 +189,20 @@ export function formatDate(c: Calendar, startYear: number, dayIndex: number): st
   return d.month.festival || d.month.days === 1 ? `${d.month.name}, ${yr}` : `${d.day} ${d.month.name}, ${yr}`;
 }
 
-export function formatClock(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const mm = minutes % 60;
-  return `${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+export type ClockFormat = '24h' | '12h';
+
+export function formatClock(minutes: number, format: ClockFormat = '24h'): string {
+  const hour = Math.floor(minutes / 60);
+  const mm = String(minutes % 60).padStart(2, '0');
+  if (format === '12h') return `${hour % 12 || 12}:${mm} ${hour < 12 ? 'AM' : 'PM'}`;
+  return `${String(hour).padStart(2, '0')}:${mm}`;
+}
+
+/** Render campaign times that were recorded as 24-hour clock text. */
+export function formatClockText(text: string, format: ClockFormat): string {
+  if (format === '24h') return text;
+  return text.replace(/(?<![\d:])([01]\d|2[0-3]):([0-5]\d)(?![\d:]|\s*[AP]M\b)/g,
+    (_, hour: string, minute: string) => formatClock(Number(hour) * 60 + Number(minute), format));
 }
 
 export function formatDuration(minutes: number): string {

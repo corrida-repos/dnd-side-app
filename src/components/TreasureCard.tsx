@@ -4,8 +4,9 @@ import { fmtPurse } from '../rules/coins';
 import { RARITY_LABEL, type Rarity } from '../rules/crafting';
 import { fmtGp } from '../rules/money';
 import { TRADE_BARS, TREASURE_THEMES, type TreasureKind, type TreasureRequest, type TreasureTheme } from '../rules/treasure';
-import { claimTreasure, discardTreasure, previewTreasure, storageAccessProblem } from '../state/engine';
+import { claimDungeonHoard, claimTreasure, discardTreasure, previewTreasure, rollDungeonHoard, storageAccessProblem } from '../state/engine';
 import { dispatch, useGame } from '../state/store';
+import type { EncounterHandoff } from '../rules/encounterHandoff';
 import { Card, Select } from './common';
 
 const TYPES = { individual: 'Individual treasure', hoard: 'Treasure hoard', gem: 'Gemstone', art: 'Art object', bar: 'Trade bar', magic: 'Magic item' };
@@ -13,10 +14,10 @@ const CR_BANDS = [{ value: '0', label: '0–4' }, { value: '5', label: '5–10' 
 const MONETARY = { coins: 'Coins', gem: 'Gemstones', art: 'Art objects', bar: 'Trade bars' };
 const VALUE_TIERS = { gem: GEM_TIERS, art: ART_TIERS, bar: TRADE_BARS.map((bar) => bar.valueGp) };
 
-export function TreasureCard() {
+export function TreasureCard({ encounter }: { encounter?: EncounterHandoff }) {
   const s = useGame();
-  const [kind, setKind] = useState<TreasureRequest['kind']>('individual');
-  const [cr, setCr] = useState('0');
+  const [kind, setKind] = useState<TreasureRequest['kind']>(encounter ? 'hoard' : 'individual');
+  const [cr, setCr] = useState([...CR_BANDS].reverse().find((band) => Number(band.value) <= (encounter?.treasureCr ?? 0))?.value ?? '0');
   const [theme, setTheme] = useState<TreasureTheme>('Arcana');
   const [rarity, setRarity] = useState<Rarity>('common');
   const [monetary, setMonetary] = useState<keyof typeof MONETARY>('coins');
@@ -34,11 +35,19 @@ export function TreasureCard() {
     ? { kind, cr: Number(cr), theme, rarity, monetary, unitValue: value }
     : kind === 'individual' ? { kind, cr: Number(cr) }
       : kind === 'magic' ? { kind, theme, rarity } : { kind, value };
-  const preview = s.treasurePreview;
+  const preview = encounter ? encounter.dungeonHoard?.treasure : s.treasurePreview;
+  const claim = () => {
+    if (encounter) dispatch((state, ctx) => claimDungeonHoard(state, ctx, encounter.encounterId, destination));
+    else if (s.treasurePreview) dispatch((state, ctx) => claimTreasure(state, ctx, s.treasurePreview!.id, destination));
+  };
+  const roll = () => {
+    if (encounter && request.kind === 'hoard') dispatch((state, ctx) => rollDungeonHoard(state, ctx, encounter.encounterId, request));
+    else dispatch((state, ctx) => previewTreasure(state, ctx, request));
+  };
 
   return (
-    <Card title="Treasure generator" className="span-2">
-      {preview ? (
+    <Card title={encounter ? "Encounter hoard" : "Treasure generator"} className="span-2">
+      {encounter?.dungeonHoard?.claimed ? <p>This encounter’s hoard was claimed.</p> : preview ? (
         <>
           <p><strong>Roll result</strong> · {fmtPurse(preview.coins)}</p>
           {preview.items.length > 0 && (
@@ -54,13 +63,13 @@ export function TreasureCard() {
           )}
           <div className="form-row">
             {holders.length ? <Select label="Recipient" value={destination} onChange={setRecipient} options={holders} /> : <p>Add a character or stash to claim this roll.</p>}
-            <button disabled={!destination} onClick={() => dispatch((state, ctx) => claimTreasure(state, ctx, preview.id, destination))}>Claim treasure</button>
-            <button className="ghost" onClick={() => dispatch((state, ctx) => discardTreasure(state, ctx, preview.id))}>Discard roll</button>
+            <button disabled={!destination} onClick={claim}>Claim treasure</button>
+            {!encounter && s.treasurePreview && <button className="ghost" onClick={() => dispatch((state, ctx) => discardTreasure(state, ctx, s.treasurePreview!.id))}>Discard roll</button>}
           </div>
         </>
       ) : (
         <div className="form-row">
-          <Select label="Table" value={kind} onChange={(next) => { setKind(next); setTier('0'); }} options={Object.entries(TYPES).map(([value, label]) => ({ value: value as TreasureKind | 'individual' | 'hoard', label }))} />
+          {!encounter && <Select label="Table" value={kind} onChange={(next) => { setKind(next); setTier('0'); }} options={Object.entries(TYPES).map(([value, label]) => ({ value: value as TreasureKind | 'individual' | 'hoard', label }))} />}
           {(kind === 'individual' || kind === 'hoard') && <Select label="Challenge Rating" value={cr} onChange={setCr} options={CR_BANDS} />}
           {(kind === 'magic' || kind === 'hoard') && (
             <>
@@ -72,7 +81,7 @@ export function TreasureCard() {
             <Select label="Monetary treasure" value={monetary} onChange={(next) => { setMonetary(next); setTier('0'); }} options={Object.entries(MONETARY).map(([value, label]) => ({ value: value as keyof typeof MONETARY, label }))} />
           )}
           {values.length > 0 && <Select label="Value per item" value={tier} onChange={setTier} options={values.map((gp, i) => ({ value: String(i), label: fmtGp(gp) }))} />}
-          <button onClick={() => dispatch((state, ctx) => previewTreasure(state, ctx, request))}>Roll treasure</button>
+          <button onClick={roll}>{encounter ? 'Roll this encounter’s hoard' : 'Roll treasure'}</button>
         </div>
       )}
     </Card>

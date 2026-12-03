@@ -1,4 +1,5 @@
-import { AdventureStateCard } from './AdventureState';
+import { formatClockText } from '../rules/calendar';
+import { MeasureInput, useUnits } from './Measurements';
 import { CARTOGRAPHER_TOOL } from '../rules/mapCommissions';
 import { carriesTool, proficientWith, toolReadiness } from '../rules/gear';
 import { samePlace } from '../rules/notoriety';
@@ -11,11 +12,10 @@ import { useGame, dispatch, edit } from '../state/store';
 import * as E from '../state/engine';
 import { attentionItems } from './attention';
 import { PlayerSummaryCard } from './PlayerTodos';
-import { PartyJobsCard } from './PartyJobs';
 import { goTo } from './nav';
 import { CLIMATES, environmentEffects, temperatureAt, weatherSummary, type ClimateId, type Weather } from '../rules/weather';
 import { formatClock, formatDate, formatDuration } from '../rules/calendar';
-import { PACES, foodNeedLb, waterNeedPints, fmtLb, fmtWater } from '../rules/survival';
+import { PACES, foodNeedLb, waterNeedPints } from '../rules/survival';
 import { Card, Meter, Num, Pill, Rule, Select, Text, Toggle } from './common';
 import { Debuffs } from './Debuffs';
 import { focusOn } from './focus';
@@ -37,16 +37,11 @@ import { CHART_DC } from '../rules/uncharted';
 export function Overview() {
   return (
     <div className="grid">
-      <BrelandCard />
-      <AdventureStateCard />
       <AttentionCard />
       <PlayerSummaryCard />
       <PendingCard />
       <PartyStatusCard />
       <EffectsCard />
-      <WeatherCard />
-      <ClockCard />
-      <PartyJobsCard />
       <RecentLog />
     </div>
   );
@@ -67,6 +62,7 @@ export function TravelTab() {
 }
 
 function AttentionCard() {
+  const { measureText } = useUnits();
   const s = useGame();
   const [showSecret, setShowSecret] = useState(true);
   const items = attentionItems(s).filter((i) => showSecret || !i.dmOnly);
@@ -80,7 +76,7 @@ function AttentionCard() {
           {items.map((i) => (
             <li key={i.id} className={`attention-item ${i.tone}`}>
               <span>
-                {i.dmOnly && <Pill tone="muted">DM only</Pill>} {i.text}
+                {i.dmOnly && <Pill tone="muted">DM only</Pill>} {formatClockText(measureText(i.text), s.settings.clockFormat)}
               </span>
               {i.tab !== 'overview' && (
                 <button className="ghost small" onClick={() => (i.charId ? focusOn(i.charId, i.tab) : goTo(i.tab))}>
@@ -104,7 +100,7 @@ function AttentionCard() {
  * Rests and the time of day. The clock itself and the time and rest buttons live in the bar at the top of every page;
  * this card holds what they don't: the Long Rest countdown, interrupted rests, and reading the sky.
  */
-function ClockCard() {
+export function ClockCard({ sky = true }: { sky?: boolean }) {
   const s = useGame();
   const [peek, setPeek] = useState(false);
   return (
@@ -113,7 +109,7 @@ function ClockCard() {
         <p className="small">
           {peek ? (
             <>
-              Exact time: <b>{formatClock(s.minutes)}</b>, {formatDate(s.calendar, s.startYear, s.dayIndex)}.{' '}
+              Exact time: <b>{formatClock(s.minutes, s.settings.clockFormat)}</b>, {formatDate(s.calendar, s.startYear, s.dayIndex)}.{' '}
             </>
           ) : null}
           <button className="ghost small" onClick={() => setPeek(!peek)} title="For the DM: show or hide the exact clock">
@@ -124,8 +120,7 @@ function ClockCard() {
       <LongRestTracker />
       <RestPlans />
       <InterruptPanel />
-      <SkyLine />
-      <p className="small muted">Short and Long Rests, time steps and More time are in the bar at the top of every page.</p>
+      {sky && <SkyLine />}
       <WaysAround topic={s.settings.noTimepiece ? ['timekeeping', 'shortRest', 'longRest'] : ['shortRest', 'longRest', 'timekeeping']} />
     </Card>
   );
@@ -247,7 +242,7 @@ function LongRestTracker() {
         {wait > 0 ? (
           <>
             <b>Long Rest in {formatDuration(wait)}</b>
-            <span className="muted small"> · possible from {formatClock((s.minutes + wait) % E.MIN_PER_DAY)}{s.minutes + wait >= E.MIN_PER_DAY ? ' tomorrow' : ''}</span>
+            <span className="muted small"> · possible from {formatClock((s.minutes + wait) % E.MIN_PER_DAY, s.settings.clockFormat)}{s.minutes + wait >= E.MIN_PER_DAY ? ' tomorrow' : ''}</span>
           </>
         ) : (
           <b className="good-text">Long Rest available</b>
@@ -274,11 +269,20 @@ function SleepLine() {
   );
 }
 
-function WeatherCard() {
+export function WeatherCard() {
+  const { measure, amount } = useUnits();
   const s = useGame();
   const w = s.weather;
   const t = E.tempNow(s);
   const clim = CLIMATES[w.climate];
+  const locked = !!E.committedWeather(s);
+  const [source, setSource] = useState('');
+  const [days, setDays] = useState(1);
+  const forecasts = (s.magicalForecasts ?? [])
+    .map(({ weather }) => weather.dayIndex)
+    .filter((day, i, all) => day >= s.dayIndex && all.indexOf(day) === i)
+    .sort((a, b) => a - b)
+    .flatMap((day) => E.committedWeather(s, day) ?? []);
   const setW = (patch: Partial<Weather>) =>
     edit((d) => {
       d.weather = { ...d.weather, ...patch, edited: true };
@@ -289,37 +293,37 @@ function WeatherCard() {
     <Card
       title="Weather today"
       actions={
-        <button className="ghost" onClick={() => dispatch(E.rerollWeather)} title="Roll today's weather again">
+        <button className="ghost" disabled={locked} onClick={() => dispatch(E.rerollWeather)} title={locked ? "Today follows the magical forecast" : "Roll today’s weather again"}>
           Reroll
         </button>
       }
     >
       <div className="weather-now">
-        <span className="temp">{t}°F</span>
+        <span className="temp">{measure(t, '°F')}</span>
         <span>
           {weatherSummary(w, t)}
           <br />
           <span className="muted small">
-            High {w.high}°F · Low {w.low}°F · {clim.label}, {w.season}
+            High {measure(w.high, '°F')} · Low {measure(w.low, '°F')} · {clim.label}, {w.season}
           </span>
         </span>
       </div>
       <div className="curve">
         {curve.map((p) => (
           <span key={p.h} className={p.t <= 0 ? 'cold' : p.t >= 100 ? 'hot' : ''}>
-            <b>{p.t}°</b>
-            <small>{String(p.h).padStart(2, '0')}h</small>
+            <b>{measure(p.t, '°F')}</b>
+            <small>{s.settings.clockFormat === '12h' ? formatClock(p.h * 60, '12h').replace(':00', '') : `${String(p.h).padStart(2, '0')}h`}</small>
           </span>
         ))}
       </div>
       {!clim.noWeather && (
         <details>
-          <summary>Rolls and manual override</summary>
+          <summary>{locked ? 'Weather rolls' : 'Rolls and manual override'}</summary>
           <ul className="rolls">
             <li>
               Temperature d20: <b>{w.tempRoll}</b>{' '}
-              {w.tempShift === 0 ? '(normal for the season)' : `(${w.tempShift > 0 ? 'warmer' : 'colder'} by ${Math.abs(w.tempShift)}°F)`}. Base {w.baseHigh}/{w.baseLow}°F
-              {w.altitudeAdj ? `, altitude ${w.altitudeAdj}°F` : ''}.
+              {w.tempShift === 0 ? '(normal for the season)' : `(${w.tempShift > 0 ? 'warmer' : 'colder'} by ${measure(Math.abs(w.tempShift), 'deltaF')})`}. Base {amount(w.baseHigh, '°F')}/{measure(w.baseLow, '°F')}
+              {w.altitudeAdj ? `, altitude ${measure(w.altitudeAdj, 'deltaF')}` : ''}.
             </li>
             <li>
               Wind d20: <b>{w.windRoll}</b> → {w.wind}
@@ -329,19 +333,37 @@ function WeatherCard() {
               {w.precipAdj ? ` ${w.precipAdj > 0 ? '+' : ''}${w.precipAdj} climate` : ''} → {w.precip}
             </li>
           </ul>
-          <div className="form-row">
-            <Num label="High °F" value={w.high} onChange={(v) => setW({ high: v })} />
-            <Num label="Low °F" value={w.low} onChange={(v) => setW({ low: v })} />
+          {!locked && <div className="form-row">
+            <MeasureInput unit="°F" label="High" value={w.high} onChange={(v) => setW({ high: v })} />
+            <MeasureInput unit="°F" label="Low" value={w.low} onChange={(v) => setW({ low: v })} />
             <Select label="Wind" value={w.wind} options={['none', 'light', 'strong'] as const} onChange={(v) => setW({ wind: v })} />
             <Select label="Precipitation" value={w.precip} options={['none', 'light', 'heavy'] as const} onChange={(v) => setW({ precip: v })} />
-          </div>
+          </div>}
         </details>
       )}
+      {forecasts.length > 0 && <details open>
+        <summary>Committed daily weather for {s.place.name || 'this location'}</summary>
+        <ul>
+          {forecasts.map((f) => (
+            <li key={f.dayIndex}>{formatDate(s.calendar, s.startYear, f.dayIndex)} · {weatherSummary(f, temperatureAt(f, 12 * 60))} at noon · {amount(f.high, '°F')}/{measure(f.low, '°F')}</li>
+          ))}
+        </ul>
+      </details>}
+      <details>
+        <summary>Generate weather for a DM-approved magical reading</summary>
+        <p className="small muted">Use after the effect grants an accurate answer, such as a deity answering a weather question through Commune. The tracker commits local weather for the chosen window. Give players only what the effect reveals.</p>
+        <div className="form-row">
+          <Text label="Spell or effect" value={source} onChange={setSource} />
+          <Num label="Duration from now (days)" min={1} max={366} value={days} onChange={(n) => setDays(Math.round(n))} />
+          <button disabled={!source.trim()} onClick={() => dispatch((st, cx) => E.confirmMagicalWeather(st, cx, source, days))}>Generate and commit</button>
+        </div>
+        <button className="small" onClick={() => dispatch(E.readInfernalMachineWeather)}>Infernal Machine of Lum the Mad (property 56, 24 hours)</button>
+      </details>
       {s.weatherHistory.length > 1 && (
         <div className="history">
           {s.weatherHistory.slice(1, 7).map((h) => (
             <span key={h.dayIndex} title={formatDate(s.calendar, s.startYear, h.dayIndex)}>
-              {h.high}/{h.low}° {h.precip !== 'none' ? (h.precip === 'heavy' ? '⛈' : '🌧') : h.wind === 'strong' ? '💨' : '☀'}
+              {amount(h.high, '°F')}/{measure(h.low, '°F')} {h.precip !== 'none' ? (h.precip === 'heavy' ? '⛈' : '🌧') : h.wind === 'strong' ? '💨' : '☀'}
             </span>
           ))}
         </div>
@@ -416,7 +438,7 @@ function PendingCard() {
             <li key={p.id}>
               <span>
                 <b>{c?.name ?? '?'}</b>: Con save DC {p.dc} vs {p.reason}
-                {p.mode !== 'normal' && <Pill tone="warn">{p.mode}</Pill>} <span className="muted small">{p.stamp}</span>
+                {p.mode !== 'normal' && <Pill tone="warn">{p.mode}</Pill>} <span className="muted small">{formatClockText(p.stamp, s.settings.clockFormat)}</span>
               </span>
               <span className="btn-row tight">
                 <button onClick={() => dispatch((st, cx) => E.resolvePending(st, cx, p.id, 'roll'))}>Roll</button>
@@ -436,6 +458,7 @@ function PendingCard() {
 }
 
 function PartyStatusCard() {
+  const { measure, water } = useUnits();
   const s = useGame();
   const exp = E.exposure(s, 'camp');
   const t = E.tempNow(s);
@@ -498,7 +521,7 @@ function PartyStatusCard() {
                   <td>
                     {c.needsFood ? (
                       <>
-                        <Meter value={c.ateLbToday} max={fNeed} /> {fmtLb(c.ateLbToday)} / {fmtLb(fNeed)}
+                        <Meter value={c.ateLbToday} max={fNeed} /> {measure(c.ateLbToday, 'lb')} / {measure(fNeed, 'lb')}
                       </>
                     ) : (
                       <span className="muted">Doesn't eat</span>
@@ -507,16 +530,16 @@ function PartyStatusCard() {
                   <td>
                     {c.needsWater ? (
                       <>
-                        <Meter value={c.drankPintsToday} max={wNeed} /> {fmtWater(c.drankPintsToday)} / {fmtWater(wNeed)}
+                        <Meter value={c.drankPintsToday} max={wNeed} /> {water(c.drankPintsToday)} / {water(wNeed)}
                       </>
                     ) : (
                       <span className="muted">Doesn't drink</span>
                     )}
                   </td>
                   <td className="small">
-                    {fmtLb(c.rationsLb)} rations
+                    {measure(c.rationsLb, 'lb')} rations
                     <br />
-                    {fmtWater(c.waterPints)} water{c.waterUnsafe && <span className="bad-text"> (unpurified)</span>}
+                    {water(c.waterPints)} water{c.waterUnsafe && <span className="bad-text"> (unpurified)</span>}
                   </td>
                   <td>
                     <Pill tone={tone}>{tempStatus}</Pill>
@@ -527,14 +550,8 @@ function PartyStatusCard() {
           </tbody>
         </table>
       </div>
-      <div className="btn-row">
-        <button onClick={() => dispatch((st, c) => E.partyEat(st, c, 'meal'))}>Everyone eats a meal</button>
-        <button onClick={() => dispatch((st, c) => E.partyDrink(st, c, 'meal'))}>Everyone drinks half a day's water</button>
-        <button onClick={() => dispatch((st, c) => E.partyEat(st, c, 'topup'))}>Top up today's food</button>
-        <button onClick={() => dispatch((st, c) => E.partyDrink(st, c, 'topup'))}>Top up today's water</button>
-      </div>
       <p className="muted small">
-        Camp stores: {fmtLb(s.stores.foodLb)} food, {s.stores.waterGal} gal water{s.stores.foodRawLb + s.stores.waterUnsafeGal > 0 ? `, plus ${fmtLb(s.stores.foodRawLb)} raw food and ${s.stores.waterUnsafeGal} gal water still to cook or purify` : ''}. Survival is checked at midnight: drinking less than half your water gives 1 Exhaustion level. Eating less than half your food
+        Camp stores: {measure(s.stores.foodLb, 'lb')} food, {measure(s.stores.waterGal, 'gal')} water{s.stores.foodRawLb + s.stores.waterUnsafeGal > 0 ? `, plus ${measure(s.stores.foodRawLb, 'lb')} raw food and ${measure(s.stores.waterUnsafeGal, 'gal')} water still to cook or purify` : ''}. Survival is checked at midnight: drinking less than half your water gives 1 Exhaustion level. Eating less than half your food
         means a DC 10 Con save. After 5 days with no food you gain a level every day.
       </p>
       <WaysAround topic={['exhaustion', 'saves', 'dying', 'fear']} />
@@ -543,6 +560,7 @@ function PartyStatusCard() {
 }
 
 function TravelCard() {
+  const { measure, measureText } = useUnits();
   const s = useGame();
   const [hours, setHours] = useState(4);
   const [pace, setPace] = useState<Pace>(s.travel.pace);
@@ -584,9 +602,9 @@ function TravelCard() {
           value={pace}
           onChange={setPace}
           options={[
-            { value: 'slow', label: 'Slow (2 mph)' },
-            { value: 'normal', label: 'Normal (3 mph)' },
-            { value: 'fast', label: 'Fast (4 mph)' },
+            { value: 'slow', label: `Slow (${measure(PACES.slow.mph, 'mph')})` },
+            { value: 'normal', label: `Normal (${measure(PACES.normal.mph, 'mph')})` },
+            { value: 'fast', label: `Fast (${measure(PACES.fast.mph, 'mph')})` },
           ]}
         />
         <Toggle checked={difficult} onChange={setDifficult} label="Difficult Terrain (half speed)" />
@@ -601,15 +619,15 @@ function TravelCard() {
             label="Aboard"
             value={vesselId}
             onChange={setVesselId}
-            options={[{ value: '', label: 'On foot or mounted' }, ...vessels.map((v) => ({ value: v.id, label: `${v.name} (${v.speedMph} mph)${v.location ? ` · ${v.location}` : ''}` }))]}
+            options={[{ value: '', label: 'On foot or mounted' }, ...vessels.map((v) => ({ value: v.id, label: `${v.name} ${v.speedMph == null ? '' : `(${measure(v.speedMph, 'mph')})`}${v.location ? ` · ${v.location}` : ''}` }))]}
           />
         )}
       </div>
       {groundDifficulty(s.place.ground, s.place.goodRoad) && !vesselId && !flying && <p className="small warn-text">The ground ({groundDifficulty(s.place.ground, s.place.goodRoad)}) makes this Difficult Terrain: half speed (table rule).</p>}
-      {(s.place.ground?.snowIn ?? 0) > 0 && !groundDifficulty(s.place.ground, s.place.goodRoad) && <p className="small muted">{s.place.ground!.snowIn} inches of snow on the ground (Difficult Terrain at {DEEP_SNOW_IN}).</p>}
+      {(s.place.ground?.snowIn ?? 0) > 0 && !groundDifficulty(s.place.ground, s.place.goodRoad) && <p className="small muted">{measure(s.place.ground!.snowIn, 'in')} of snow on the ground (Difficult Terrain at {measure(DEEP_SNOW_IN, 'in')}).</p>}
       {slow.length > 0 && !vesselId && <p className="small warn-text">{slow.join(', ')} {slow.length > 1 ? 'are' : 'is'} at half Speed or less (load or Exhaustion): the party must travel at a Slow pace.</p>}
-      {vessel && vesselPace ? <p className="small">About <b>{+(hours * vesselPace.mph).toFixed(1)} miles</b> aboard {vessel.name}{vesselPace.note ? ` · ${vesselPace.note}` : ''}.</p> : <p className="small">
-        {p.note}. About <b>{+miles.toFixed(1)} miles</b>. {s.travel.hoursToday} travel hour(s) since the last Long Rest
+      {vessel && vesselPace ? <p className="small">About <b>{measure(+(hours * vesselPace.mph).toFixed(1), 'miles')}</b> aboard {vessel.name}{vesselPace.note ? ` · ${measureText(vesselPace.note)}` : ''}.</p> : <p className="small">
+        {measureText(p.note)}. About <b>{measure(+miles.toFixed(1), 'miles')}</b>. {s.travel.hoursToday} travel hour(s) since the last Long Rest
         {s.settings.forcedMarch && counted > 8 && (
           <span className="bad-text">
             {' '}
@@ -649,7 +667,7 @@ function TravelCard() {
       {s.travel.lost && (
         <>
           <p className="small bad-text">
-            The party is lost: {+s.travel.milesOffCourse.toFixed(1)} miles off course so far. The navigator can try again in {Math.max(0, s.travel.lostRecheckIn)} travel hour(s).{' '}
+            The party is lost: {measure(+s.travel.milesOffCourse.toFixed(1), 'miles')} off course so far. The navigator can try again in {Math.max(0, s.travel.lostRecheckIn)} travel hour(s).{' '}
             <button className="ghost small" onClick={() => dispatch(E.foundTheWay)}>
               Found the way
             </button>
@@ -717,6 +735,7 @@ function TravelCard() {
 }
 
 function JourneyCard() {
+  const { measure, amount } = useUnits();
   const s = useGame();
   const [name, setName] = useState('');
   const [miles, setMiles] = useState(24);
@@ -746,7 +765,7 @@ function JourneyCard() {
               <span>
                 <b>{st.name}</b>{' '}
                 <span className="muted small">
-                  {unchartedOn && st.uncharted && !st.done ? `about ${st.miles}` : unchartedOn && st.uncharted && st.trueMiles ? st.trueMiles : st.miles} mi · {TERRAIN[st.terrain].label}
+                  {unchartedOn && st.uncharted && !st.done ? `about ${measure(st.miles, 'miles')}` : measure(unchartedOn && st.uncharted && st.trueMiles ? st.trueMiles : st.miles, 'miles')} · {TERRAIN[st.terrain].label}
                   {unchartedOn && st.uncharted ? (E.partyHasMapOf(s, st.name) ? ', charted' : ', uncharted') : ''}
                   {st.onRoute ? ', on a road or river' : ''}
                   {st.goodRoad ? ', good road' : ''}
@@ -769,12 +788,12 @@ function JourneyCard() {
               <div className="small">
                 {unchartedOn && st.uncharted ? (
                   <>
-                    {st.milesDone} miles so far of about {st.miles}
+                    {measure(st.milesDone, 'miles')} so far of about {measure(st.miles, 'miles')}
                     {st.milesDone >= st.miles ? ' (further than the party guessed)' : ''}
                   </>
                 ) : (
                   <>
-                    <Meter value={st.milesDone} max={st.miles} tone="good" /> {st.milesDone}/{st.miles} miles
+                    <Meter value={st.milesDone} max={st.miles} tone="good" /> {amount(st.milesDone, 'miles')}/{measure(st.miles, 'miles')}
                   </>
                 )}
               </div>
@@ -811,14 +830,14 @@ function JourneyCard() {
         <summary>Add a stage</summary>
         <div className="form-row">
           <Text label="Stage" value={name} onChange={setName} placeholder="e.g. Through the Mournland edge" />
-          <Num label="Miles" value={miles} onChange={(v) => setMiles(Math.max(1, Math.round(v)))} min={1} width={4} />
+          <MeasureInput unit="miles" label="Distance" value={miles} onChange={(v) => setMiles(Math.max(1, v))} min={1} width={4} />
           <Select label="Terrain" value={terrain} onChange={setTerrain} options={(Object.keys(TERRAIN) as TerrainType[]).map((k) => ({ value: k, label: TERRAIN[k].label }))} />
         </div>
         <div className="chips">
           <Toggle checked={onRoute} onChange={setOnRoute} label="On a road, river or landmark" />
           <Toggle checked={goodRoad} onChange={setGoodRoad} label="Good road" />
           <Toggle checked={difficult} onChange={setDifficult} label="Difficult Terrain" />
-          {unchartedOn && <Toggle checked={uncharted} onChange={setUncharted} label="Uncharted (the miles are only a guess)" />}
+          {unchartedOn && <Toggle checked={uncharted} onChange={setUncharted} label="Uncharted (the distance is only a guess)" />}
         </div>
         <button
           onClick={() => {
@@ -832,7 +851,7 @@ function JourneyCard() {
       <Rule>Each day of a stage the party travels up to 8 hours (vessels sail around the clock), with one navigation check, then camps if you choose. Food and water are used each day, and the weather, hazards and Exhaustion all apply.</Rule>
       {unchartedOn && (
         <Rule>
-          Table rule: on an uncharted stage the miles are the party&apos;s guess. The real distance is rolled when they set out (it can be up to half as far again) and learned on arrival, so pack spare food. A mapper with Cartographer&apos;s Tools, not travelling at a Fast pace, makes a Wisdom check (DC {CHART_DC}) on arrival to chart the way: the Map gives +5 to find it next time (2024 PHB).
+          Table rule: on an uncharted stage the distance is the party&apos;s guess. The real distance is rolled when they set out (it can be up to half as far again) and learned on arrival, so pack spare food. A mapper with Cartographer&apos;s Tools, not travelling at a Fast pace, makes a Wisdom check (DC {CHART_DC}) on arrival to chart the way: the Map gives +5 to find it next time (2024 PHB).
         </Rule>
       )}
       <WaysAround topic={['tracking', 'march']} />
@@ -868,7 +887,7 @@ function PlaceCard() {
     <Card
       title="Place"
       actions={
-        <button className="ghost" onClick={() => dispatch(E.rerollWeather)} title="Roll today's weather again for the new climate">
+        <button className="ghost" disabled={!!E.committedWeather(s)} onClick={() => dispatch(E.rerollWeather)} title="Roll today’s weather again for the new climate">
           Roll weather for here
         </button>
       }
@@ -895,7 +914,7 @@ function PlaceCard() {
           onChange={(v: ClimateId) => set({ climate: v })}
           options={(Object.keys(CLIMATES) as ClimateId[]).map((k) => ({ value: k, label: CLIMATES[k].label }))}
         />
-        <Num label="Altitude" value={s.place.altitudeFt} onChange={(v) => set({ altitudeFt: v })} step={500} suffix="ft" width={6} />
+        <MeasureInput unit="ft" label="Altitude" value={s.place.altitudeFt} onChange={(v) => set({ altitudeFt: v })} step={500} width={6} />
         <Select
           label="Shelter"
           value={s.place.shelter}
@@ -935,14 +954,15 @@ function PlaceCard() {
 }
 
 function RecentLog() {
+  const { measureText } = useUnits();
   const s = useGame();
   return (
     <Card title="Recent events" className="span-2">
       <ul className="log">
         {groupLog(s.log.slice(0, 16)).slice(0, 12).map((l) => (
           <li key={l.id} className={`log-${l.tone}`}>
-            <span className="muted small">{l.stamp}</span> {l.text}
-            {l.sense && <span className="sense">{senseText(s, l.charIds ?? [], l.sense)}</span>}
+            <span className="muted small">{formatClockText(l.stamp, s.settings.clockFormat)}</span> {formatClockText(measureText(l.text), s.settings.clockFormat)}
+            {l.sense && <span className="sense">{measureText(senseText(s, l.charIds ?? [], l.sense))}</span>}
           </li>
         ))}
         {!s.log.length && <li className="muted">Nothing has happened yet. Advance time, travel or rest to begin.</li>}
@@ -952,6 +972,7 @@ function RecentLog() {
 }
 
 function StageObstacles({ stageId }: { stageId: string }) {
+  const { measureText } = useUnits();
   const s = useGame();
   const st = s.journey.find((x) => x.id === stageId)!;
   const [preset, setPreset] = useState(OBSTACLES[0].name);
@@ -990,7 +1011,7 @@ function StageObstacles({ stageId }: { stageId: string }) {
         </button>
       </div>
       <p className="small muted">
-        {p.note} Failure: {p.consequence === 'delay' ? `${p.amount} hours lost` : p.consequence === 'exhaustion' ? `${p.amount} Exhaustion level(s) each` : p.consequence === 'damage' ? `${p.amount} damage each` : `${p.condition}${p.minutes ? '' : ' until removed by magic'}`}.
+        {measureText(p.note)} Failure: {p.consequence === 'delay' ? `${p.amount} hours lost` : p.consequence === 'exhaustion' ? `${p.amount} Exhaustion level(s) each` : p.consequence === 'damage' ? `${p.amount} damage each` : `${p.condition}${p.minutes ? '' : ' until removed by magic'}`}.
       </p>
       <Rule>2024 DMG journey challenges: get past an obstacle with a good plan or a check; failure costs time, Exhaustion, damage or a condition. Group checks pass when at least half succeed. DCs and consequences are table rules.</Rule>
     </details>

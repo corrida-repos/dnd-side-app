@@ -1,27 +1,20 @@
+import { formatMeasurement, formatMeasurementText } from './rules/units';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { useGame, dispatch, getState, undo, undoLabel, useVersion } from './state/store';
+import { useGame, getState, undo, undoLabel, useVersion } from './state/store';
 import { attentionItems } from './components/attention';
 import * as E from './state/engine';
 import { formatClock, formatDate, formatDuration } from './rules/calendar';
 import { weatherSummary, CLIMATES } from './rules/weather';
 import { readSky } from './rules/skyclock';
-import { Overview, TravelTab } from './components/Overview';
+import { Overview } from './components/Overview';
+import { AdventureStatesTab, adventureSectionAlias, type AdventureSection } from './components/AdventureStatesTab';
 import { PlayerTodosTab } from './components/PlayerTodos';
-import { CampTab } from './components/CampTab';
-import { EncountersTab } from './components/EncountersTab';
-import { DowntimeTab } from './components/DowntimeTab';
-import { BastionTab } from './components/BastionTab';
 import { EffectsTab } from './components/EffectsTab';
-import { MoneyTab } from './components/MoneyTab';
 import { WorldTab } from './components/WorldTab';
-import { StorageTab } from './components/StorageTab';
 import { LogTab } from './components/LogTab';
 import { SettingsTab } from './components/SettingsTab';
 import { WaysTab } from './components/WaysAround';
-import { goTo, onGoTo } from './components/nav';
-import { Num } from './components/common';
-import { TimeAdvancePreview } from './components/CampaignDeadlines';
+import { onGoTo } from './components/nav';
 import { JumpBar } from './components/JumpBar';
 import { CharactersTab } from './components/CharactersTab';
 import { IncomingDdbReview } from './components/DdbImport';
@@ -33,16 +26,10 @@ import { SHEET_ALIASES, setSection } from './components/focus';
 
 const TABS = [
   { id: 'overview', label: 'Dashboard', el: Overview },
-  { id: 'travel', label: 'Travel', el: TravelTab },
-  { id: 'camp', label: 'Camp & Survival', el: CampTab },
-  { id: 'encounters', label: 'Encounters', el: EncountersTab },
+  { id: 'adventure', label: 'Adventure States', el: AdventureStatesTab },
   { id: 'effects', label: 'Effects & Ailments', el: EffectsTab },
   { id: 'todos', label: 'Player checklists', el: PlayerTodosTab },
   { id: 'party', label: 'Characters', el: CharactersTab },
-  { id: 'downtime', label: 'Downtime', el: DowntimeTab },
-  { id: 'bastions', label: 'Bastions', el: BastionTab },
-  { id: 'money', label: 'Town & Money', el: MoneyTab },
-  { id: 'storage', label: 'Transport & Storage', el: StorageTab },
   { id: 'world', label: 'World', el: WorldTab },
   { id: 'log', label: 'Chronicle', el: LogTab },
   { id: 'ways', label: 'Ways Around', el: WaysTab },
@@ -53,16 +40,16 @@ type TabId = (typeof TABS)[number]['id'];
 
 /** Tabs grouped the way a session runs: at the table, the party, between adventures, the wider world. */
 const SECTIONS: { id: string; label: string; key: string; tabs: TabId[] }[] = [
-  { id: 'table', label: 'At the table', key: '1', tabs: ['overview', 'travel', 'camp', 'encounters', 'effects'] },
+  { id: 'table', label: 'At the table', key: '1', tabs: ['overview', 'adventure', 'effects'] },
   { id: 'party', label: 'Party', key: '2', tabs: ['todos', 'party'] },
-  { id: 'between', label: 'Between adventures', key: '3', tabs: ['downtime', 'bastions', 'money', 'storage'] },
-  { id: 'world', label: 'World', key: '4', tabs: ['world', 'log', 'ways', 'settings'] },
+  { id: 'world', label: 'World', key: '3', tabs: ['world', 'log', 'ways', 'settings'] },
 ];
 const sectionOf = (t: TabId) => SECTIONS.find((x) => x.tabs.includes(t))!;
 
 function readTab(): TabId {
   try {
     const t = localStorage.getItem('wayfarers-ledger:tab');
+    if (t && adventureSectionAlias(t)) return 'adventure';
     if (t && TABS.some((x) => x.id === t)) return t as TabId;
     if (t && t in SHEET_ALIASES) {
       setSection(SHEET_ALIASES[t]);
@@ -79,105 +66,19 @@ const typing = (e: KeyboardEvent) => {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 };
 
-/**
- * The rarer time moves, folded under the bar: any number of minutes, skipping to a time of day, or setting the date.
- * The panel is drawn on the page body, under its button, because the bar scrolls sideways on phones and would clip it.
- */
-function MoreTime() {
-  const s = useGame();
-  const now = E.absNow(s);
-  const next = E.campaignDeadlines(s).find((item) => item.pause);
-  const blocked = E.waitingForDeadline(s);
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
-  const [mins, setMins] = useState(30);
-  const btn = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const done = () => setAt(null);
-  useEffect(() => {
-    if (!at) return;
-    const away = (e: Event) => {
-      const t = e.target as Node;
-      if (!panel.current?.contains(t) && !btn.current?.contains(t)) done();
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && done();
-    document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', esc);
-    window.addEventListener('scroll', done, { passive: true });
-    return () => {
-      document.removeEventListener('pointerdown', away);
-      document.removeEventListener('keydown', esc);
-      window.removeEventListener('scroll', done);
-    };
-  }, [at]);
-  const toggle = () => {
-    if (at) return done();
-    const r = btn.current!.getBoundingClientRect();
-    setAt({ top: r.bottom + 6, left: Math.max(16, Math.min(r.left, window.innerWidth - 300)) });
-  };
-  const to = (m: number, label: string) => (dispatch((st, c) => E.advanceTo(st, c, m, 'camp'), `skipping to ${label}`), done());
-  return (
-    <>
-      <button ref={btn} className={`small dm-more-btn ${at ? 'open' : ''}`} aria-expanded={!!at} aria-haspopup="true" onClick={toggle} title="Advance by any amount, or skip to a time of day">
-        More time ▾
-      </button>
-      {at &&
-        createPortal(
-          <div ref={panel} className="dm-more-panel" role="dialog" aria-label="More time" style={{ top: at.top, left: at.left, maxHeight: `calc(100dvh - ${at.top + 12}px)` }}>
-            <span className="inline-group">
-              <Num value={mins} onChange={setMins} min={1} max={527040} suffix="min" width={4} />
-              <button className="small" disabled={blocked} onClick={() => (dispatch((st, c) => E.advance(st, c, mins, 'camp'), `${mins} minutes passing`), done())}>
-                Advance
-              </button>
-            </span>
-            <TimeAdvancePreview until={now + Math.round(mins)} />
-            <span className="btn-row tight">
-              {next && !blocked && <button className="small" onClick={() => {
-                dispatch((st, cx) => E.advance(st, cx, next.at - now), 'advancing to the next decision');
-                done();
-              }}>To next decision</button>}
-              {s.clockSkipUntil != null && <button className="small" disabled={blocked} onClick={() => {
-                dispatch(E.resumeClockSkip, 'resuming the time skip');
-                done();
-              }}>Resume saved skip</button>}
-            </span>
-            <span className="btn-row tight">
-              <button className="small" disabled={blocked} onClick={() => to(6 * 60, '06:00')}>To 06:00</button>
-              <button className="small" disabled={blocked} onClick={() => to(12 * 60, 'noon')}>To noon</button>
-              <button className="small" disabled={blocked} onClick={() => to(18 * 60, '18:00')}>To 18:00</button>
-            </span>
-            <button className="ghost small" onClick={() => (goTo('world'), done())} title="Calendar, date and time setup on the World tab">
-              Set the date or time…
-            </button>
-          </div>,
-          document.body,
-        )}
-    </>
-  );
-}
-
-/** Always-visible DM controls: the clock, quick time steps, rests, Undo and what needs attention. */
+/** Always-visible clock, Undo, and items needing attention. */
 function DmBar({ onAttention }: { onAttention: () => void }) {
   const s = useGame();
   useVersion();
   const label = undoLabel();
-  const lr = E.canLongRest(s);
-  const adv = (m: number) => dispatch((st, c) => E.advance(st, c, m, 'camp'), `${m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? 's' : ''}`} passing`);
   const items = attentionItems(s);
   const urgent = items.some((i) => i.tone === 'bad');
   return (
     <div className="dm-bar" role="toolbar" aria-label="Time and quick actions">
       <span className="dm-clock">
-        <b>{s.settings.noTimepiece ? readSky(s.minutes % 1440, E.seasonOf(s), s.weather, !!CLIMATES[s.weather.climate].noWeather).phase : formatClock(s.minutes)}</b>
+        <b>{s.settings.noTimepiece ? readSky(s.minutes % 1440, E.seasonOf(s), s.weather, !!CLIMATES[s.weather.climate].noWeather).phase : formatClock(s.minutes, s.settings.clockFormat)}</b>
       </span>
-      <button className="small" onClick={() => adv(10)} title="Advance 10 minutes">+10m</button>
-      <button className="small" onClick={() => adv(60)} title="Advance 1 hour">+1h</button>
-      <button className="small" onClick={() => adv(240)} title="Advance 4 hours">+4h</button>
-      <MoreTime />
-      <button className="small" onClick={() => dispatch((st, c) => E.shortRest(st, c), 'the Short Rest')} title="Short Rest: 1 hour">Short Rest</button>
-      <button className="small" disabled={!lr.ok} onClick={() => dispatch((st, c) => E.longRest(st, c), 'the Long Rest')} title={lr.ok ? 'Long Rest: 8 hours' : lr.reason}>
-        Long Rest
-      </button>
-      <button className="small ghost" disabled={!label} onClick={undo} title={label ? `Undo: ${label}` : 'Nothing to undo'}>
+      <button className="small ghost" disabled={!label} onClick={undo} title={label ? `Undo: ${formatMeasurementText(label, s.settings.units)}` : 'Nothing to undo'}>
         ↶ Undo
       </button>
       <button className={`small attention-btn ${items.length ? (urgent ? 'bad' : 'warn') : ''}`} onClick={onAttention} title="What needs your attention">
@@ -190,6 +91,7 @@ function DmBar({ onAttention }: { onAttention: () => void }) {
 export function App() {
   const s = useGame();
   const [tab, setTab] = useState<TabId>(readTab);
+  const [adventureRequest, setAdventureRequest] = useState<{ section: AdventureSection }>();
   const [ddbTransfer, setDdbTransfer] = useState<{ id: string; preview: DdbImportPreview }>();
   const [butlerResult, setButlerResult] = useState<TacticalResult>();
   const [butlerLinked, setButlerLinked] = useState(false);
@@ -235,6 +137,11 @@ export function App() {
         if (t in SHEET_ALIASES) {
           setSection(SHEET_ALIASES[t]);
           t = 'party';
+        }
+        const adventureSection = adventureSectionAlias(t);
+        if (adventureSection) {
+          setAdventureRequest({ section: adventureSection });
+          t = 'adventure';
         }
         if (TABS.some((x) => x.id === t)) {
           setTab(t as TabId);
@@ -291,7 +198,7 @@ export function App() {
           {butlerLinked && <span className="status-item good-text">Butler linked</span>}
           <span className="status-item">{formatDate(s.calendar, s.startYear, s.dayIndex)}</span>
           <span className={`status-item ${t <= 0 ? 'cold' : t >= 100 ? 'hot' : ''}`}>
-            <b>{t}°F</b> {weatherSummary(s.weather, t)}
+            <b>{formatMeasurement(t, '°F', s.settings.units)}</b> {weatherSummary(s.weather, t)}
           </span>
           {s.fire.lit && <span className="status-item good-text">🔥 {s.fire.fuelHours} h</span>}
           {nextEffect && (
@@ -338,10 +245,10 @@ export function App() {
       <main ref={mainRef}>
         {butlerResult && <IncomingButlerResult result={butlerResult} onDismiss={() => setButlerResult(undefined)} />}
         {ddbTransfer && <IncomingDdbReview key={ddbTransfer.id} preview={ddbTransfer.preview} onDismiss={() => setDdbTransfer(undefined)} />}
-        {s.tacticalEncounter && tab !== 'encounters' && <div className="btn-row">
-          <button onClick={() => setTab('encounters')}>Review encounter · {s.tacticalEncounter.title}</button>
+        {s.tacticalEncounter && tab !== 'adventure' && <div className="btn-row">
+          <button onClick={() => { setAdventureRequest({ section: 'combat' }); setTab('adventure'); }}>Review encounter · {s.tacticalEncounter.title}</button>
         </div>}
-        <Active />
+        {tab === 'adventure' ? <AdventureStatesTab requested={adventureRequest} /> : <Active />}
       </main>
       <footer className="foot muted small">
         Rules follow the 2024 Player&apos;s Handbook and Dungeon Master&apos;s Guide. Includes material from the System Reference Document 5.2 by Wizards of the Coast LLC, under the{' '}

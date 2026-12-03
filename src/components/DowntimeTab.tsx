@@ -1,3 +1,6 @@
+import { FranchiseEnrollment, FranchisePanel } from './FranchisePanel';
+import { MeasureInput, useUnits } from './Measurements';
+import { rulesMeasurement } from '../rules/units';
 import { useState } from 'react';
 import type { Project } from '../state/types';
 import { DowntimeSkipControls } from './CampaignDeadlines';
@@ -172,10 +175,12 @@ function PhysicalTrainingCard() {
 }
 
 function MaterialsCard() {
+  const { unitLabel } = useUnits();
   const s = useGame();
   const [name, setName] = useState('');
   const [qty, setQty] = useState(1);
-  const [unit, setUnit] = useState('lb');
+  const [unit, setUnit] = useState(unitLabel('lb'));
+  const poundsPerKg = rulesMeasurement(1, 'lb', 'metric');
   const [value, setValue] = useState(0.1);
   const set = (id: string, fn: (m: (typeof s.materials)[number]) => void) => edit((d) => fn(d.materials.find((x) => x.id === id)!));
   const total = s.materials.reduce((a, m) => a + m.qty * m.valueGp, 0);
@@ -187,10 +192,12 @@ function MaterialsCard() {
         {s.materials.map((m) => (
           <li key={m.id} className="armor-row">
             <span>
-              <b>{m.name}</b> <span className="muted small">{fmtGp(m.valueGp)} per {m.unit}</span>
+              <b>{m.name}</b> <span className="muted small">{fmtGp(m.unit === 'lb' && unitLabel('lb') === 'kg' ? m.valueGp * poundsPerKg : m.valueGp)} per {m.unit === 'lb' ? unitLabel('lb') : m.unit}</span>
             </span>
             <span className="btn-row tight">
-              <Num value={m.qty} onChange={(v) => set(m.id, (x) => void (x.qty = Math.max(0, v)))} min={0} suffix={m.unit} width={4} />
+              {m.unit === 'lb'
+                ? <MeasureInput unit="lb" value={m.qty} onChange={(v) => set(m.id, (x) => void (x.qty = v))} min={0} width={4} />
+                : <Num value={m.qty} onChange={(v) => set(m.id, (x) => void (x.qty = v))} min={0} suffix={m.unit} width={4} />}
               <button className="small" disabled={m.qty <= 0} title="Sell at full value (trade goods)" onClick={() => dispatch((st, cx) => E.sellMaterial(st, cx, m.id, m.qty))}>
                 Sell ({fmtGp(m.qty * m.valueGp)})
               </button>
@@ -211,9 +218,15 @@ function MaterialsCard() {
         disabled={!name.trim()}
         onClick={() => {
           edit((d) => {
-            const existing = d.materials.find((m) => m.name.toLowerCase() === name.trim().toLowerCase());
-            if (existing) existing.qty += qty;
-            else d.materials.push({ id: uid(), name: name.trim(), qty, unit: unit.trim() || 'unit', valueGp: value });
+            const enteredUnit = unit.trim() || 'unit';
+            const enteredKg = enteredUnit.toLowerCase() === 'kg';
+            const storedUnit = enteredKg ? 'lb' : enteredUnit;
+            const existing = d.materials.find((m) => m.name.toLowerCase() === name.trim().toLowerCase() && (m.unit === storedUnit || (enteredKg && m.unit === 'kg')));
+            if (existing) existing.qty += enteredKg && existing.unit === 'lb' ? qty * poundsPerKg : qty;
+            else d.materials.push({
+              id: uid(), name: name.trim(), qty: enteredKg ? qty * poundsPerKg : qty,
+              unit: storedUnit, valueGp: enteredKg ? value / poundsPerKg : value,
+            });
           });
           setName('');
         }}
@@ -648,7 +661,7 @@ function BusinessCard() {
             <li key={b.id} className="facility">
               <div className="armor-row">
                 <span>
-                  <b>{b.name}</b> <span className="muted small">{E.charById(s, b.ownerId)?.name ?? 'no owner'} · {fmtGp(b.gpPerDay)}/day upkeep · net {fmtGp(b.netGp)}</span>
+                  <b>{b.name}</b> <span className="muted small">{E.charById(s, b.ownerId)?.name ?? 'no owner'} · {b.franchise ? 'Franchise' : `${fmtGp(b.gpPerDay)}/day upkeep`} · net {fmtGp(b.netGp)}</span>
                 </span>
                 <button className="ghost small bad" aria-label={`Remove ${b.name}`} onClick={() => confirm(`Remove ${b.name}?`) && edit((d) => void (d.businesses = d.businesses.filter((x) => x.id !== b.id)))}>
                   ✕
@@ -661,14 +674,15 @@ function BusinessCard() {
                   <SpeedUp target={{ kind: 'business', id: b.id }} />
                 </div>
               )}
-              {!b.building && <><p className="small">
+              {!b.building && <div className="btn-row tight">
+                <Num label="Worth (for standing)" value={businessValue(b)} onChange={(v) => edit((d) => void (d.businesses.find((x) => x.id === b.id)!.valueGp = Math.max(0, Math.round(v))))} min={0} suffix="GP" width={6} />
+              </div>}
+              {!b.building && b.franchise && <FranchisePanel business={b} franchise={b.franchise} />}
+              {!b.building && !b.franchise && <><p className="small">
                 {b.daysWorked} day(s) worked since the last roll{b.daysWorked > BUSINESS_MAX_DAYS ? ` (only ${BUSINESS_MAX_DAYS} count)` : ''}. Roll: d100 + {counted} + 20 (table rule)
                 {b.debts > 0 && <> − {b.debts * BUSINESS_DEBT_PENALTY} for {b.debts} unpaid debt(s) ({fmtGp(b.unpaidGp)})</>}.
                 {b.lastResult && <span className="muted"> Last: {b.lastResult}.</span>}
               </p>
-              <div className="btn-row tight">
-                <Num label="Worth (for standing)" value={businessValue(b)} onChange={(v) => edit((d) => void (d.businesses.find((x) => x.id === b.id)!.valueGp = Math.max(0, Math.round(v))))} min={0} suffix="GP" width={6} />
-              </div>
               <div className="btn-row tight">
                 <Num value={days} onChange={(v) => setDays(Math.max(1, Math.round(v)))} min={1} suffix="days" width={3} />
                 <button className="small" onClick={() => dispatch((st, cx) => E.runBusiness(st, cx, b.id, days))}>
@@ -682,7 +696,9 @@ function BusinessCard() {
                     Pay debts ({fmtGp(b.unpaidGp)})
                   </button>
                 )}
-              </div></>}
+              </div>
+              <FranchiseEnrollment business={b} />
+              </>}
             </li>
           );
         })}
@@ -717,13 +733,14 @@ function BusinessCard() {
           <Select label="Owner" value={ownerId} onChange={setOwner} options={owners.map((c) => ({ value: c.id, label: c.name }))} />
           <Num label="Upkeep" value={cost} onChange={(v) => setCost(Math.max(0, v))} min={0} step={0.5} suffix="GP/day" width={4} />
         </div>
-        <button className="small" disabled={!ownerId} onClick={() => dispatch((st, cx) => E.addBusiness(st, cx, name || (build ? building : preset), ownerId, cost, build ? { what: building, costGp: buildGp, days: buildDays, landGp } : undefined))}>
+        <button className="small" disabled={!ownerId} onClick={() => dispatch((st, cx) => E.addBusiness(st, cx, name || (build ? building : preset), ownerId, cost, build ? { what: building, costGp: buildGp, days: buildDays, landGp } : undefined, build ? building : preset))}>
           {build ? `Start building (${(buildGp + landGp).toLocaleString()} GP)` : 'Add business'}
         </button>
       </details>
       <Rule>
         2014 DMG: each downtime day the owner spends running the business counts (at most 30). Then roll d100 + days on the Running a Business table: low rolls mean paying 1½×, full or half the maintenance for those days; middling rolls break even; high rolls add a profit of 1d6, 2d8 or 3d10 × 5 GP. Table rules: a well-run business adds +20 to the roll, and profits are multiplied by 2 for 11–20 days and by 3 for 21–30. An unpaid cost makes the business start to fail: −10 to later rolls for each debt until it&apos;s paid. Building one follows the DMG&apos;s Building a Stronghold rule: pay the cost up front, and work takes the listed days while the owner oversees it; each day away adds 3 days. The 2024 rules have no equivalent, so this can be switched off in Settings.
       </Rule>
+      <Rule>Franchise businesses use the monthly performance and overhead rules from <a href="https://5e.tools/book.html#ai,1" target="_blank" rel="noreferrer">Acquisitions Incorporated</a>. Apply costs or discounts from other franchise activities as a net monthly percentage.</Rule>
       <WaysAround topic={'building'} />
     </Card>
   );

@@ -1,17 +1,20 @@
+import { DUNGEON_THEMES, generateDungeon, type DungeonTheme } from '../rules/dungeonGenerator';
+import { DUNGEON_TRAPS, type DungeonTrap } from '../rules/dungeon';
+import { FRANCHISE_COMPLICATIONS, FRANCHISE_RANKS, franchiseBase, nextFranchiseClose, rollFranchise, type FranchiseRank } from '../rules/franchise';
 import { CARTOGRAPHER_TOOL, MAP_COMMISSION_GP, commissionRoutes, commissionSource } from '../rules/mapCommissions';
 import { ART, ART_INSTRUMENTS, hasMusician, type ArtKind, type ArtProject } from '../rules/art';
 import { roadNetChance, roadOpeningPosition, ROAD_NET_NOTICE_DC, ROAD_NET_SAVE_DC } from '../rules/roadAmbush';
 import { tacticalFromHandoff, type EncounterHandoff, type EncounterSurprise, type HandoffParticipant } from '../rules/encounterHandoff';
 import { BRELAND, BRELAND_ROUTES, nextDeparture, type BrelishLocality } from '../rules/eberron';
 import { audibleDistance, LOCK_DC, LOCK_MINUTES, monsterBehavior, NOISE, UNDERWATER_DISTANCE, type LockDetails, type Noise } from '../rules/exploration';
-import { rollBastionTreasure, rollTreasure, type TreasureItem, type TreasureRequest } from '../rules/treasure';
+import { rollBastionTreasure, rollTreasure, type TreasureItem, type TreasureRequest, type TreasureRoll } from '../rules/treasure';
 import { fightOrFlightText, type Disposition, type FightOrFlight, openingPositionText, type OpeningPosition, type TacticalCondition, type TacticalResult, type TacticalVitals } from '../rules/butler';
-import type { CampaignDeadline, LadderPos, TameTarget, ActiveEffect, Activity, AdventureState, CharacterSpell, InventoryItem, LogEntry, NpcLoyalty, NpcWagePayment, Ritual, Stash, VehicleDetails, Bastion, Business, Character, FacilityWork, Obstacle, Rival, Debt, Mark, Faction, ExhaustionCause, Facility, JourneyStage, MagicItem, Pace, PendingSave, Project, Recruit, SaveKind, Size, State, Tone } from './types';
+import type { CampaignDeadline, CampaignSetting, LadderPos, TameTarget, ActiveEffect, Activity, AdventureState, CharacterSpell, InventoryItem, LogEntry, NpcLoyalty, NpcWagePayment, Ritual, Stash, VehicleDetails, Bastion, Business, Character, FacilityWork, Obstacle, Rival, Debt, Mark, Faction, ExhaustionCause, Facility, JourneyStage, MagicItem, Pace, PendingSave, Project, Recruit, SaveKind, Size, State, Tone } from './types';
 import { BASIC_BUILD, BASTION_TURN_DAYS, defaultSize, ENLARGE, rollBastionEvent, SIZE_LABEL, SPECIAL_FACILITIES, type FacilitySize } from '../rules/bastion';
 import { d20, die, combineModes, rollDice, rollExpr, signed, type Rng, type RollMode } from '../rules/dice';
-import { dateFromIndex, formatClock, formatDate, formatDuration, lightAt, sunriseMinutes } from '../rules/calendar';
+import { CALENDARS, dateFromIndex, formatClock, formatDate, formatDuration, lightAt, sunriseMinutes } from '../rules/calendar';
 import { EFFECT_PRESETS, EXPLORATION_TURN_MINUTES, LIGHT_WARNING_MINUTES, type EffectPreset } from '../rules/effects';
-import { divinationFailChance, moonPhase, SPELLBOOK_REPLACE } from '../rules/longterm';
+import { DIVINATION_SPELLS, divinationFailChance, moonPhase, SPELLBOOK_REPLACE } from '../rules/longterm';
 import { illumination, passiveMod, sightFor, weatherObscures, type Vision } from '../rules/sight';
 import { LOST_RECHECK_DIE, navigationDC } from '../rules/navigation';
 import { CHART_DC, OVERDUE_NOTE, arrivalNote, intoTheUnknown, trueDistance } from '../rules/uncharted';
@@ -31,7 +34,7 @@ import { activityOf, bondCap, COMPLICATIONS, resolveActivity, resolveBuying, res
 import { GROUP_ASSISTANCE, PATRONS, type PatronKind } from '../rules/patrons';
 import { REGIONS, regionBand, type RegionKind } from '../rules/regions';
 import { CREDITOR_LABEL, DUE_DAYS, ESCALATION, LENIENT_GP, PRISON_LABOR_GP_PER_WEEK, SERVICE_CREDIT, WEEKLY_INTEREST, type CreditorKind, type Escalation } from '../rules/debts';
-import { RIVAL_ESCALATION, RIVAL_IDEAS, RIVAL_MOVES } from '../rules/rivals';
+import { RIVAL_IDEAS, RIVAL_SCOPES, type RivalScope, type RivalMoveMode } from '../rules/rivals';
 import { componentFor, REVIVAL_LIMIT, TARGET_SPELLS, type CostlyComponent } from '../rules/components';
 import { POISONS, poisonByName, poisonItemName, type PoisonInfo } from '../rules/poisons';
 import { POISON_HARVEST_DC, POTION_MISCIBILITY } from '../rules/potions';
@@ -62,7 +65,7 @@ import { maxWatchMinutes, slotTimes, watchMinutes, watchSight, type Sight } from
 import { abilityMod, ATTUNE_AWAY_MINUTES, IDENTIFY_MINUTES, MAX_ATTUNED, RITUAL_EXTRA_MINUTES } from '../rules/upkeep';
 import { COOK_RAW_MINUTES, DEFAULT_FIRE_COLD_LIMIT_F, FIRE_LIGHT_DC, FIRE_METHODS, FIRE_SPELLS, fireColdLimit, fireKeepsWarm, fireLighting, type FireMethod } from '../rules/campfire';
 import { applyTier, tierName, TIERS, type TierId } from '../rules/detailTiers';
-import { fireThreat, precipKind, rollWeather, temperatureAt, CLIMATES, weatherDamageAffinities, type Affinity } from '../rules/weather';
+import { altitudeAdjustment, fireThreat, precipKind, rollWeather, temperatureAt, CLIMATES, weatherDamageAffinities, type Affinity, type Weather } from '../rules/weather';
 import {
   exhaustionSummary,
   foodNeedLb,
@@ -91,7 +94,7 @@ import { sense, type SenseKey } from '../rules/senses';
 import * as Piety from '../rules/piety';
 import * as Priest from '../rules/priesthood';
 import * as Ladder from '../rules/ladders';
-import { buildTable, checkModifiers, encounterIntervalMinutes, naturalNeeded, nextEncounterMinutes, DANGER, DIFFICULTY_LABEL, firstSign, rollOnTable, SRD_POOL, BOOK_POOL, type CheckConditions, type Danger, type EncounterCreature, type EncounterResult, type EncounterTable, type Party } from '../rules/encounters';
+import { buildTable, checkModifiers, encounterIntervalMinutes, naturalNeeded, nextEncounterMinutes, DANGER, DIFFICULTY_LABEL, firstSign, rollOnTable, wildernessOpening, SRD_POOL, BOOK_POOL, type CheckConditions, type Danger, type EncounterCreature, type EncounterResult, type EncounterTable, type Party } from '../rules/encounters';
 import type { TerrainType } from '../rules/terrain';
 import { FESTERING_MEDICINE_DC, INJURIES, INJURY_MEDICINE_SUCCESSES, INJURY_REST_DAYS, INJURY_SPELLS, healsInjury, injuryFor, type InjuryKind } from '../rules/injuries';
 import { MADNESS, MADNESS_SAVE_DC, MADNESS_SPELLS, MADNESS_THRESHOLD, madnessEffect, type MadnessTier } from '../rules/madness';
@@ -104,7 +107,6 @@ import { REPLY_DIE, newsDelay, type NewsRoute } from '../rules/letters';
 import { innPrices, townBuyers, townSells, townSpecials, arrivalLine, buildingType, generateTown, newBuilding, rollCalamity, rollFame, rollKeeper, rollLeader, rollRuler, rollTrait, sortBuildings, type Town } from '../rules/settlements';
 import { npcLine, rollName, rollNpc, rollNpcProfile, type Npc } from '../rules/npcs';
 import { COMMON_SPELL_REQUESTS, PASSAGE, SPELL_SERVICES, spellServiceAvailable, type Settlement } from '../rules/services';
-import { THREAT_STAGES } from '../rules/campaignThreat';
 import { ITEM_PRICES } from '../rules/itemPrices';
 
 export interface Ctx {
@@ -228,10 +230,45 @@ export const setAdventureState = act((d, _ctx, next: AdventureState | undefined,
   else target.adventureState = next;
 });
 
+const SETTING_CALENDARS: Record<CampaignSetting, string> = { generic: 'generic', eberron: 'galifar', 'forgotten-realms': 'harptos' };
+
+function changeCalendar(d: State, id: string): void {
+  if (!Object.hasOwn(CALENDARS, id) || d.calendar.id === id) return;
+  d.calendar = structuredClone(CALENDARS[id]);
+  for (const business of d.businesses) {
+    if (business.franchise) business.franchise.nextCloseDay = nextFranchiseClose(d, d.dayIndex);
+  }
+  log(d, `Campaign calendar changed to ${d.calendar.name}.`);
+}
+
+/** Change the campaign calendar without moving the elapsed time. */
+export const setCampaignCalendar = act((d, _ctx, id: string) => changeCalendar(d, id));
+
+export const setCampaignSetting = act((d, _ctx, setting: CampaignSetting) => {
+  if (!Object.hasOwn(SETTING_CALENDARS, setting) || (d.setting ?? 'generic') === setting) return;
+  d.setting = setting;
+  changeCalendar(d, SETTING_CALENDARS[setting]);
+});
+
 // ---------------------------------------------------------------- weather
 
+export function committedWeather(s: State, dayIndex = s.dayIndex): Weather | undefined {
+  const location = s.place.name.trim().toLowerCase();
+  return s.magicalForecasts?.find((entry) => entry.location === location && entry.altitudeFt === s.place.altitudeFt
+    && entry.weather.dayIndex === dayIndex && entry.weather.climate === s.place.climate)?.weather;
+}
+
 export function ensureWeather(s: State, ctx: Ctx): void {
-  if (s.weather && s.weather.dayIndex === s.dayIndex) return;
+  if (s.weather?.dayIndex === s.dayIndex) {
+    const told = committedWeather(s);
+    if (told) {
+      s.weather = told;
+      s.weatherFromForecast = true;
+      if (s.weatherHistory[0] !== told) s.weatherHistory = [told, ...s.weatherHistory.filter((w) => w.dayIndex !== s.dayIndex)].slice(0, 30);
+      return;
+    }
+    if (!s.weatherFromForecast) return;
+  }
   newWeather(s, ctx);
 }
 
@@ -248,9 +285,13 @@ function newWeather(s: State, ctx: Ctx): void {
     if (before && !after) noticed(s, 'groundClear', [], 'The ground firms up again; travel is back to normal.', 'good');
   }
   const told = s.forecast && s.forecast.dayIndex === s.dayIndex && s.forecast.climate === s.place.climate ? s.forecast : null;
-  s.forecast = null;
+  if (s.forecast && s.forecast.dayIndex <= s.dayIndex) s.forecast = null;
+  if (s.magicalForecasts) s.magicalForecasts = s.magicalForecasts.filter((entry) => entry.weather.dayIndex >= s.dayIndex);
+  const committed = committedWeather(s);
+  if (committed) s.weatherFromForecast = true;
+  else delete s.weatherFromForecast;
   s.weather =
-    told ??
+    committed ?? told ??
     rollWeather(
       { dayIndex: s.dayIndex, season: seasonOf(s), climate: s.place.climate, altitudeFt: s.place.altitudeFt, climateAdjustedPrecip: s.settings.climateAdjustedPrecip },
       ctx.rng,
@@ -263,7 +304,70 @@ function newWeather(s: State, ctx: Ctx): void {
 }
 
 export const rerollWeather = act((d, ctx) => {
+  if (committedWeather(d)) return;
   newWeather(d, ctx);
+});
+
+/** Roll each touched calendar day once. The weather model uses one roll per day. */
+function commitWeatherWindow(s: State, ctx: Ctx, hours: number): Weather[] {
+  const location = s.place.name.trim().toLowerCase();
+  const lastDay = Math.ceil((absNow(s) + hours * 60) / MIN_PER_DAY) - 1;
+  const forecasts = s.magicalForecasts ??= [];
+  const result: Weather[] = [];
+  const altitudeAdj = CLIMATES[s.place.climate].noWeather ? 0 : altitudeAdjustment(s.place.altitudeFt);
+  for (let dayIndex = s.dayIndex; dayIndex <= lastDay; dayIndex++) {
+    let weather = committedWeather(s, dayIndex);
+    if (!weather) {
+      const sky = s.forecast;
+      weather = dayIndex === s.dayIndex && s.weather.climate === s.place.climate && s.weather.altitudeAdj === altitudeAdj ? s.weather
+        : sky?.dayIndex === dayIndex && sky.climate === s.place.climate && sky.altitudeAdj === altitudeAdj ? sky
+        : rollWeather({
+          dayIndex, season: dateFromIndex(s.calendar, s.startYear, dayIndex).month.season,
+          climate: s.place.climate, altitudeFt: s.place.altitudeFt, climateAdjustedPrecip: s.settings.climateAdjustedPrecip,
+        }, ctx.rng);
+      forecasts.push({ location, altitudeFt: s.place.altitudeFt, weather });
+    }
+    result.push(weather);
+  }
+  ensureWeather(s, ctx);
+  return result;
+}
+
+function forecastConditions(w: Weather, full = false): string {
+  if (CLIMATES[w.climate].noWeather) return 'no surface weather';
+  const kind = precipKind(w.high) === precipKind(w.low) ? precipKind(w.high) : 'precipitation';
+  const wet = w.precip === 'none' ? 'dry' : `${w.precip} ${kind}`;
+  const conditions = `${wet}, ${w.wind === 'none' ? 'still air' : `${w.wind} wind`}`;
+  return full ? `${conditions}, high ${w.high}°F, low ${w.low}°F` : conditions;
+}
+
+export interface WeatherQuestion {
+  activity: string;
+  days: number;
+}
+
+function validWeatherQuestion(question: WeatherQuestion): boolean {
+  return !!question.activity.trim() && Number.isInteger(question.days) && question.days >= 1 && question.days <= 7;
+}
+
+function logWeatherReading(s: State, ctx: Ctx, days: number, source: string, full: boolean): void {
+  const weather = commitWeatherWindow(s, ctx, days * 24);
+  const until = absNow(s) + days * MIN_PER_DAY;
+  const readings = weather.map((w) => {
+    const date = formatDate(s.calendar, s.startYear, w.dayIndex);
+    return `${date} — ${forecastConditions(w, full)}`;
+  });
+  log(s, `${source} at ${s.place.name || 'this location'} through ${formatDate(s.calendar, s.startYear, Math.floor(until / MIN_PER_DAY))} at ${formatClock(until % MIN_PER_DAY)}. ${readings.join(' / ')}.`, 'good');
+}
+
+/** Beneficial property 56 of the artifact (Infernal Machine Rebuild). */
+export const readInfernalMachineWeather = act((d, ctx) => {
+  logWeatherReading(d, ctx, 1, 'Infernal Machine of Lum the Mad', true);
+});
+
+export const confirmMagicalWeather = act((d, ctx, source: string, days: number) => {
+  if (!source.trim() || !Number.isInteger(days) || days < 1 || days > 366) return;
+  logWeatherReading(d, ctx, days, source.trim(), true);
 });
 
 // ---------------------------------------------------------------- exposure
@@ -727,6 +831,7 @@ function endOfDay(s: State, ctx: Ctx): void {
   }
   s.dayIndex += 1;
   s.minutes = 0;
+  closeDueFranchises(s, ctx);
   progressBastions(s);
   bastionDaily(s);
   progressBusinesses(s);
@@ -1334,48 +1439,7 @@ export function waitingForDeadline(s: State): boolean {
 export const addCampaignDeadline = act((d, _ctx, item: Omit<CampaignDeadline, 'id' | 'reached' | 'ruling'>) => {
   if (!item.warning.trim() || !Number.isSafeInteger(item.at) || item.at <= absNow(d)) return;
   const rival = d.rivals.find((r) => r.id === item.rivalId && r.active);
-  if (rival) rival.scheduled = true;
   (d.campaignDeadlines ??= []).push({ ...item, warning: item.warning.trim(), rivalId: rival?.id, id: uid() });
-});
-
-export const startCampaignThreat = act((d, _ctx, name: string, endgame: string, daysPerStage: number,
-  signs: string[], consequences: string[], intervention: string = '') => {
-  if (d.campaignThreat || !name.trim() || !endgame.trim() || !Number.isInteger(daysPerStage) || daysPerStage < 1 || daysPerStage > 366) return;
-  d.campaignThreat = { name: name.trim(), stage: 0, intervention: intervention.trim() || undefined };
-  const start = absNow(d);
-  (d.campaignDeadlines ??= []).push(...THREAT_STAGES.map((stage, index): CampaignDeadline => {
-    const final = index === THREAT_STAGES.length - 1;
-    return {
-      id: uid(),
-      at: start + (index + 1) * daysPerStage * MIN_PER_DAY,
-      threatStage: index + 1,
-      warning: signs[index]?.trim() || stage.warning,
-      outcome: final ? endgame.trim() : consequences[index]?.trim() || stage.outcome,
-      pause: final,
-    };
-  }));
-});
-
-export const delayCampaignThreat = act((d, _ctx, days: number) => {
-  if (!d.campaignThreat || d.campaignThreat.stopped || !Number.isInteger(days) || days < 1 || days > 366) return;
-  const now = absNow(d);
-  const pending = (d.campaignDeadlines ?? []).filter((item) => item.threatStage != null && (!item.ruling || item.ruling === 'scene'));
-  for (const item of pending) if (item.at <= now) reachCampaignDeadline(d, item);
-  const remaining = pending.filter((item) => !item.ruling || item.ruling === 'scene');
-  if (!remaining.length) return;
-  const delay = days * MIN_PER_DAY + Math.max(0, now - remaining[0].at);
-  for (const item of remaining) {
-    item.at += delay;
-    item.ruling = undefined;
-  }
-  log(d, `The party sets back the enemy plan by ${formatDuration(days * MIN_PER_DAY)}.`, 'good');
-});
-
-export const stopCampaignThreat = act((d, _ctx) => {
-  if (!d.campaignThreat || d.campaignThreat.stopped) return;
-  d.campaignThreat.stopped = true;
-  for (const item of campaignDeadlines(d)) if (item.threatStage != null) item.ruling = 'foiled';
-  log(d, 'The party stops the enemy plan.', 'good');
 });
 
 export const resolveCampaignDeadline = act((d, _ctx, id: string, ruling: 'scene' | 'offscreen' | 'defer', deferMinutes: number = 0) => {
@@ -1391,20 +1455,14 @@ export const resolveCampaignDeadline = act((d, _ctx, id: string, ruling: 'scene'
   reachCampaignDeadline(d, item);
   item.ruling = ruling;
   if (ruling === 'scene') setTownModeMut(d, 'active');
+  const rival = d.rivals.find((entry) => entry.id === item.rivalId && entry.active);
+  if (rival) recordRivalAction(d, rival, item.warning, ruling === 'scene' ? 'scene' : 'background', ruling === 'offscreen' ? item.outcome : undefined);
   log(d, `${ruling === 'scene' ? 'Opened a live scene' : 'Accepted an offscreen outcome'}: ${item.warning}`);
 });
 
 function reachCampaignDeadline(s: State, item: CampaignDeadline): void {
   if (item.reached) return;
   item.reached = true;
-  if (item.threatStage != null && s.campaignThreat) {
-    s.campaignThreat.stage = Math.max(s.campaignThreat.stage, item.threatStage);
-    if (!item.pause) item.ruling = 'advanced';
-    log(s, item.warning, item.pause ? 'bad' : 'warn');
-    return;
-  }
-  const rival = s.rivals.find((r) => r.id === item.rivalId && r.active);
-  if (rival) rival.pressure += 1;
   log(s, `Campaign deadline: ${item.warning}`, 'warn');
 }
 
@@ -2901,7 +2959,10 @@ export const workOnProjects = act((d, ctx, projectIds: string[]) => {
   if (d.place.settlement) setTownModeMut(d, 'downtime', 'The party settles in to work. ');
   const start = absNow(d);
   advanceMut(d, ctx, WORKDAY_HOURS * 60, 'work', { stopForDeadline: true });
-  if (absNow(d) - start === WORKDAY_HOURS * 60) for (const p of projects) progress(d, p, ctx);
+  if (absNow(d) - start === WORKDAY_HOURS * 60) {
+    for (const p of projects) progress(d, p, ctx);
+    recordRivalWorkday(d);
+  }
 });
 
 /** Table rule: marching hours count at half rate toward a hand-held project. */
@@ -3067,7 +3128,6 @@ function progressFinish(s: State, p: Project, ctx?: Ctx): void {
       }
     }
   }
-  if (ctx && !p.awaitingOutcome) rivalAdvances(s, ctx);
 }
 
 /**
@@ -3159,6 +3219,7 @@ function runDowntimeSkip(d: State, ctx: Ctx): void {
     skip.phaseMinutes += absNow(d) - start;
     if (skip.phaseMinutes === DOWNTIME_WORK_MINUTES) {
       for (const p of d.projects) if (!p.done && skip.projectIds.includes(p.id)) progress(d, p, ctx);
+      recordRivalWorkday(d);
     }
     if (skip.phaseMinutes === MIN_PER_DAY) {
       if (skip.restStartedAt === absNow(d) - 8 * 60) completeLongRest(d, ctx, {});
@@ -3186,6 +3247,7 @@ export const downtimeDay = act((d, ctx, projectIds: string[]) => {
   advanceMut(d, ctx, DOWNTIME_WORK_MINUTES, 'work', { stopForDeadline: true });
   if (absNow(d) - start < DOWNTIME_WORK_MINUTES) return;
   for (const p of projects) progress(d, p, ctx);
+  recordRivalWorkday(d);
   if (waitingForDeadline(d)) return;
   const eatAll = partyEat(d, ctx, 'topup');
   const drinkAll = partyDrink(eatAll, ctx, 'topup');
@@ -3440,7 +3502,7 @@ function shakedown(s: State, ctx: Ctx, id: string): void {
   status(s, c, 'hurt', `Local toughs want ${fmtGp(ask)} in protection money ${c.name} doesn't have, so they take it out of their hide (table rule).`, 'bad');
   Object.assign(s, changeHp(s, ctx, id, -(rollExpr(SHAKEDOWN_DAMAGE, ctx.rng) ?? 3)));
   if (die(SHAKEDOWN_RIVAL_ODDS, ctx.rng) === 1 && !s.rivals.some((r) => r.name === 'The tenement gang')) {
-    s.rivals.push({ id: uid(), name: 'The tenement gang', idea: 'A street gang running protection in the slums', goal: `Make an example of ${c.name}`, assets: 'Toughs, lookouts, a fence', plans: [], pressure: 1, active: true });
+    s.rivals.push({ id: uid(), name: 'The tenement gang', idea: 'A street gang running protection in the slums', goal: `Make an example of ${c.name}`, assets: 'Toughs, lookouts, a fence', plans: [], active: true });
     log(s, 'The gang won’t forget the defiance: they become a Rival (table rule).', 'warn');
   }
 }
@@ -3695,7 +3757,6 @@ export const resolveActivityProject = act((d, ctx, projectId: string, o: Activit
   if (id === 'Religious service') easeMind(d, c, SERVICE_STRESS_PER_WEEK * wks, SERVICE_FEAR_PER_WEEK * wks, 'finds a steadiness in the hymns and quiet ritual');
   if (id === 'Religious service' && d.settings.piety) templeServicePiety(d, c, wks);
   for (const comp of r.complications ?? (r.complication ? [r.complication] : [])) applyComplication(d, ctx, c, comp);
-  rivalAdvances(d, ctx);
 });
 
 export interface DealOpts {
@@ -3727,7 +3788,6 @@ export const resolveDealProject = act((d, ctx, projectId: string, o: DealOpts) =
   for (const comp of r.complications) applyComplication(d, ctx, c, comp);
   if (r.offers.length) p.offers = r.offers;
   else log(d, 'No deal. Start a new search to try again.');
-  rivalAdvances(d, ctx);
 });
 
 /** Takes one of a search's offers (by index), or turns them all down (null). */
@@ -3766,7 +3826,6 @@ export const answerDeal = act((d, _ctx, projectId: string, index: number | null)
 function applyComplication(d: State, ctx: Ctx, c: Character, comp: Complication): void {
   const rival = comp.rival ? pickRival(d, ctx) : undefined;
   log(d, `Complication for ${c.name}: ${comp.text}${rival ? ` (${rival.name} is behind it)` : ''}.`, 'warn');
-  if (rival) rival.pressure += 1;
   if (comp.loseGp) {
     const [n, m] = comp.loseGp.split('*');
     const amt = Math.min(Math.max(0, c.gp), (rollExpr(n, ctx.rng) ?? Number(n)) * Number(m ?? 1));
@@ -3785,65 +3844,29 @@ function pickRival(d: State, ctx: Ctx): Rival | undefined {
   return act.length ? act[die(act.length, ctx.rng) - 1] : undefined;
 }
 
-/** Xanathar's: each time downtime is resolved, a rival advances one of its plans (effects are table rules). */
-function rivalAdvances(d: State, ctx: Ctx, manual = false): void {
-  const eligible = d.rivals.filter((r) => r.active && (manual || !r.scheduled));
-  const rival = eligible.length ? eligible[die(eligible.length, ctx.rng) - 1] : undefined;
-  if (!rival) return;
-  rival.pressure += 1;
-  const own = rival.plans.filter((p) => p.trim());
-  if (own.length && die(2, ctx.rng) === 1) {
-    log(d, `Rival: ${rival.name} advances a plan: ${own[die(own.length, ctx.rng) - 1]}.`, 'warn');
-  } else {
-    const move = RIVAL_MOVES[die(RIVAL_MOVES.length, ctx.rng) - 1];
-    log(d, `Rival: ${rival.name} ${move.text}.`, 'warn');
-    switch (move.effect) {
-      case 'rumor': {
-        const f = d.factions.filter((x) => x.renown > 0);
-        if (f.length) {
-          const t = f[die(f.length, ctx.rng) - 1];
-          loseRenown(d, t, 1, `${rival.name}'s rumors`, true);
-        }
-        break;
-      }
-      case 'sabotage': {
-        const biz = d.businesses.filter((b) => !b.building);
-        if (biz.length) {
-          biz[die(biz.length, ctx.rng) - 1].sabotaged = true;
-          log(d, `${biz[0].name}'s next roll takes −10 from the sabotage.`, 'warn');
-        } else {
-          const fac = d.bastions.flatMap((b) => b.facilities.filter((f) => f.kind === 'special' && f.built));
-          if (fac.length) {
-            fac[die(fac.length, ctx.rng) - 1].shutTurns = 1;
-            log(d, 'A Bastion facility is put out of action for a turn.', 'warn');
-          }
-        }
-        break;
-      }
-      case 'bribe':
-        d.rivalHeat = true;
-        log(d, 'The next crime the party attempts is +5 DC.', 'warn');
-        break;
-      case 'thugs': {
-        const pcs = adventurers(d);
-        if (pcs.length) {
-          const v = pcs[die(pcs.length, ctx.rng) - 1];
-          const gp = Math.min(v.gp, die(10, ctx.rng) * 5);
-          if (gp > 0) spendWealth(v, gp);
-          log(d, `${v.name} is roughed up and loses ${fmtGp(gp)}.`, 'warn');
-        }
-        break;
-      }
-      case 'legal': {
-        const pcs = adventurers(d);
-        if (pcs.length) addDebtMut(d, pcs[0].id, 'The magistrate (a fine)', 'lawful', die(6, ctx.rng) * 10, 0);
-        break;
-      }
-    }
+/** Prompt once when one or more full workweeks have elapsed without a DM ruling. */
+function recordRivalWorkday(s: State): void {
+  if (!s.rivals.some((rival) => rival.active)) return;
+  const days = (s.rivalDowntimeDays ?? 0) + 1;
+  s.rivalDowntimeDays = days % 5;
+  if (days >= 5 && !s.rivalMoveDue) {
+    s.rivalMoveDue = true;
+    log(s, 'A downtime workweek ends. Choose which rival plan advances on the World tab.', 'warn');
   }
-  const esc = RIVAL_ESCALATION[rival.pressure];
-  if (esc) log(d, `${rival.name} ${esc}.`, 'bad');
 }
+
+function recordRivalAction(s: State, rival: Rival, text: string, mode: RivalMoveMode, outcome?: string): void {
+  (rival.moves ??= []).unshift({ at: absNow(s), text, mode, outcome });
+  s.rivalMoveDue = false;
+  log(s, `Rival: ${rival.name}. ${mode === 'scene' ? 'Direct scene' : 'Background move'}: ${text}${outcome ? ` Outcome: ${outcome}` : ''}`, 'warn');
+}
+
+export const recordRivalMove = act((d, _ctx, id: string, text: string, mode: RivalMoveMode, outcome: string) => {
+  const rival = d.rivals.find((entry) => entry.id === id && entry.active);
+  if (!rival || !text.trim() || (mode !== 'scene' && mode !== 'background')) return;
+  recordRivalAction(d, rival, text.trim(), mode, outcome.trim() || undefined);
+  if (mode === 'scene') setTownModeMut(d, 'active');
+});
 
 export function hirelingProviders(role: HirelingRole): string[] {
   switch (role) {
@@ -3894,14 +3917,14 @@ export const employHireling = act((d, ctx, role: HirelingRole, name: string, pay
   syncPorters(d);
 });
 
-export const addRival = act((d, ctx, name: string, idea: string) => {
+export const addRival = act((d, ctx, name: string, idea: string, scope: RivalScope = 'personal') => {
+  if (!Object.hasOwn(RIVAL_SCOPES, scope)) return;
   const i = idea || RIVAL_IDEAS[die(RIVAL_IDEAS.length, ctx.rng) - 1];
   const rivalName = name.trim() || rollName(ctx.rng);
-  d.rivals.push({ id: uid(), name: rivalName, idea: i, goal: '', assets: '', plans: [], pressure: 0, active: true, ...rollNpcProfile(ctx.rng) });
+  d.rivals.push({ id: uid(), name: rivalName, idea: i, goal: '', assets: '', scope, plans: [], active: true, ...rollNpcProfile(ctx.rng) });
   log(d, `A rival emerges: ${rivalName}.`, 'warn');
 });
 
-export const advanceRival = act((d, ctx) => rivalAdvances(d, ctx, true));
 
 // ---------------------------------------------------------------- group patrons and supernatural regions (Tasha's)
 
@@ -4014,6 +4037,10 @@ function regionRoll(d: State, ctx: Ctx, why: string): void {
       break;
     }
     case 'storm':
+      if (committedWeather(d)) {
+        log(d, 'The local weather follows the magical forecast.', 'good');
+        break;
+      }
       d.weather = { ...d.weather, precip: 'heavy', wind: 'strong', edited: true };
       log(d, 'A violent thunderstorm settles over the region and won’t lift until the party leaves.', 'warn');
       break;
@@ -4166,7 +4193,7 @@ function collect(d: State, ctx: Ctx, debt: Debt, c: Character, step: Escalation)
       break;
     case 'violence': {
       Object.assign(d, changeHp(d, ctx, c.id, -rollDice(4, 6, ctx.rng)));
-      if (!d.rivals.some((r) => r.name === debt.creditor)) d.rivals.push({ id: uid(), name: debt.creditor, idea: 'A creditor making an example of the party', goal: `Collect ${fmtGp(debt.owed)} or make an example`, assets: 'Enforcers, informants', plans: [], pressure: 3, active: true });
+      if (!d.rivals.some((r) => r.name === debt.creditor)) d.rivals.push({ id: uid(), name: debt.creditor, idea: 'A creditor making an example of the party', goal: `Collect ${fmtGp(debt.owed)} or make an example`, assets: 'Enforcers, informants', plans: [], active: true });
       break;
     }
     case 'renown':
@@ -4743,8 +4770,8 @@ export const recuperate = act((d, ctx, charId: string) => {
 
 // ---------------------------------------------------------------- businesses
 
-export const addBusiness = act((d, _ctx, name: string, ownerId: string, gpPerDay: number, build?: { what: string; costGp: number; days: number; landGp: number }) => {
-  const b: Business = { id: uid(), name: name || 'Business', ownerId, gpPerDay: Math.max(0, gpPerDay), daysWorked: 0, debts: 0, unpaidGp: 0, netGp: 0, lastResult: '', notes: '' };
+export const addBusiness = act((d, _ctx, name: string, ownerId: string, gpPerDay: number, build?: { what: string; costGp: number; days: number; landGp: number }, kind?: string) => {
+  const b: Business = { id: uid(), kind, name: name || 'Business', ownerId, gpPerDay: Math.max(0, gpPerDay), daysWorked: 0, debts: 0, unpaidGp: 0, netGp: 0, lastResult: '', notes: '' };
   if (build) {
     b.building = { what: build.what, costGp: build.costGp, totalDays: Math.max(1, Math.round(build.days)), daysDone: 0 };
     b.overseeing = true;
@@ -4928,7 +4955,7 @@ export const runBusiness = act((d, ctx, businessId: string, days: number) => {
   for (let i = 0; i < Math.max(1, Math.round(days)); i++) {
     const b = d.businesses.find((x) => x.id === businessId);
     const owner = b && charById(d, b.ownerId);
-    if (!b || !owner || !alive(owner) || b.building) return;
+    if (!b || !owner || !alive(owner) || b.building || b.franchise) return;
     const start = absNow(d);
     Object.assign(d, downtimeDay(d, ctx, []));
     if (absNow(d) - start < DOWNTIME_WORK_MINUTES) break;
@@ -4942,7 +4969,7 @@ export const runBusiness = act((d, ctx, businessId: string, days: number) => {
 /** Rolls on the Running a Business table for the days spent, then pays or collects. */
 export const settleBusiness = act((d, ctx, businessId: string) => {
   const b = d.businesses.find((x) => x.id === businessId);
-  if (!b || b.daysWorked < 1 || b.building) return;
+  if (!b || b.daysWorked < 1 || b.building || b.franchise) return;
   const owner = charById(d, b.ownerId);
   const days = Math.min(BUSINESS_MAX_DAYS, b.daysWorked);
   const guild = owner ? guildBusinessBonus(d, owner) : null;
@@ -4980,6 +5007,83 @@ export const payBusinessDebts = act((d, _ctx, businessId: string) => {
   b.debts = 0;
   b.unpaidGp = 0;
 });
+
+// ---------------------------------------------------------------- franchises (Acquisitions Incorporated)
+
+export const startFranchise = act((d, _ctx, businessId: string, rank: FranchiseRank, headquartersGp: number) => {
+  const b = d.businesses.find((x) => x.id === businessId);
+  if (!b || b.building || b.franchise || b.daysWorked || b.unpaidGp || !FRANCHISE_RANKS[rank] || !Number.isFinite(headquartersGp) || headquartersGp < 0) return;
+  b.franchise = {
+    rank, sites: [{ id: uid(), name: b.name, gp: headquartersGp }], nextCloseDay: nextFranchiseClose(d, d.dayIndex),
+    work: [], adjustment: 0, arrearsGp: 0, missedPayments: 0,
+  };
+  log(d, `${b.name} begins operating as a rank ${rank} franchise.`, 'good');
+});
+
+export const recordFranchiseWork = act((d, _ctx, businessId: string, workerId: string) => {
+  const b = d.businesses.find((x) => x.id === businessId);
+  if (!b?.franchise || d.dayIndex >= b.franchise.nextCloseDay) return;
+  const worker = workerId.startsWith('f:') ? b.franchise.staff?.find((person) => `f:${person.id}` === workerId)
+    : workerId.startsWith('h:') ? d.hirelings.find((h) => `h:${h.id}` === workerId && h.active && (h.busyUntil ?? 0) <= absNow(d))
+    : d.characters.find((c) => c.id === workerId && c.kind !== 'mount' && alive(c));
+  if (!worker) return;
+  if (d.businesses.some((x) => x.franchise?.work.some((w) => w.day === d.dayIndex && w.workerId === workerId))) {
+    log(d, `${worker.name} already has franchise work recorded for this day.`, 'warn');
+    return;
+  }
+  b.franchise.work.push({ day: d.dayIndex, workerId });
+  log(d, `${worker.name} contributes one workday to ${b.name}.`);
+});
+
+export const payFranchiseArrears = act((d, _ctx, businessId: string) => {
+  const b = d.businesses.find((x) => x.id === businessId);
+  const f = b?.franchise;
+  const owner = b && charById(d, b.ownerId);
+  if (!b || !f || !owner || !d.settings.chargeCosts || !f.arrearsGp || owner.gp < f.arrearsGp) return;
+  payGold(d, [owner.id], f.arrearsGp, `${b.name}'s franchise arrears`);
+  b.netGp -= f.arrearsGp;
+  f.arrearsGp = 0;
+  f.missedPayments = 0;
+});
+
+function closeDueFranchises(s: State, ctx: Ctx): void {
+  for (const b of s.businesses) {
+    const f = b.franchise;
+    if (!f || f.nextCloseDay > s.dayIndex) continue;
+    const owner = charById(s, b.ownerId);
+    while (f.nextCloseDay <= s.dayIndex) {
+      const days = f.work.filter((w) => w.day < f.nextCloseDay).length;
+      const penalty = (f.losingCustomers ? 5 : 0) + (b.sabotaged ? 10 : 0);
+      const base = franchiseBase(f);
+      const result = rollFranchise(ctx.rng, base, days, f.adjustment, penalty);
+      const due = Math.round((result.balance + f.arrearsGp) * 100) / 100;
+      f.lastResult = `${formatDate(s.calendar, s.startYear, f.nextCloseDay - 1)} · d100 ${result.roll} + ${days} workdays${penalty ? ` − ${penalty}` : ''} = ${result.total} · ${signed(result.change)}% on ${fmtGp(base)} · ${result.balance < 0 ? `${fmtGp(-result.balance)} profit` : `${fmtGp(result.balance)} cost`}`;
+      log(s, `${b.name} closes the month. ${f.lastResult}.`);
+      f.complication = result.complication ? FRANCHISE_COMPLICATIONS[result.complication - 1] : undefined;
+      if (f.complication) log(s, `${b.name}: ${f.complication}`, 'warn');
+      if (result.complication === 4) f.losingCustomers = true;
+      if (result.complication === 5) b.sabotaged = true;
+      else b.sabotaged = false;
+      if (!s.settings.chargeCosts) {
+        log(s, `${b.name}: payment tracking is off.`);
+      } else if (due > 0 && (!owner || owner.gp < due)) {
+        // The current invoice incurs the fee once. Existing arrears are already overdue.
+        f.arrearsGp = Math.round((due + Math.max(0, result.balance) * 0.15) * 100) / 100;
+        f.missedPayments += 1;
+        log(s, `${b.name} defaults. ${fmtGp(f.arrearsGp)} rolls forward after a 15% fee on this month's unpaid cost.${f.missedPayments >= 2 ? ' Repeated default threatens the franchise.' : ''}`, 'bad');
+      } else {
+        if (due > 0 && owner) payGold(s, [owner.id], due, `${b.name}'s monthly franchise bill`);
+        if (due < 0 && owner) receiveGold(s, [owner.id], -due, `profit from ${b.name}`);
+        if (owner) b.netGp = Math.round((b.netGp - due) * 100) / 100;
+        f.arrearsGp = 0;
+        f.missedPayments = 0;
+      }
+      f.work = f.work.filter((w) => w.day >= f.nextCloseDay);
+      f.nextCloseDay = nextFranchiseClose(s, f.nextCloseDay);
+      f.adjustment = 0;
+    }
+  }
+}
 
 // ---------------------------------------------------------------- bastions
 
@@ -6419,6 +6523,30 @@ export const explorationTurn = act((d, ctx, what: string) => {
   }
 });
 
+export const createDungeon = act((d, ctx, name: string, theme: DungeonTheme, size: number) => {
+  if (!Object.hasOwn(DUNGEON_THEMES, theme)) return;
+  const table = encounterTable(d, 'underdark');
+  const creatures = table.rows.filter((row) => row.creature);
+  const dungeon = generateDungeon(ctx.rng, uid(), name, theme, size, () => {
+    if (!creatures.length) return undefined;
+    const row = creatures[die(creatures.length, ctx.rng) - 1];
+    return rollOnTable({ ...table, rows: [{ ...row, from: 1, to: 100 }] }, ctx.rng)?.summary;
+  });
+  (d.dungeons ??= []).unshift(dungeon);
+  log(d, `${dungeon.name} is mapped with ${dungeon.rooms.length} rooms.`);
+});
+
+export const exploreDungeonRoom = act((d, ctx, dungeonId: string, roomId: number) => {
+  const dungeon = d.dungeons?.find((x) => x.id === dungeonId);
+  const room = dungeon?.rooms.find((x) => x.id === roomId);
+  if (!dungeon || !room) return;
+  const before = absNow(d);
+  Object.assign(d, explorationTurn(d, ctx, `${dungeon.name}, room ${room.id}: ${room.name}`));
+  if (absNow(d) - before >= EXPLORATION_TURN_MINUTES) {
+    d.dungeons!.find((x) => x.id === dungeonId)!.rooms.find((x) => x.id === roomId)!.visited = true;
+  }
+});
+
 /** Frigid water: safe for minutes equal to the Con score, then a DC 10 Con save each minute or 1 Exhaustion level. */
 export const frigidWater = act((d, ctx, charId: string, minutes: number) => {
   const c = charById(d, charId);
@@ -6710,24 +6838,30 @@ export function deadFor(s: State, c: Character): number | null {
   return c.diedAt == null ? null : Math.max(0, absNow(s) - c.diedAt - c.reposeMinutes);
 }
 
-/** Casting Augury, Divination or Commune: each extra casting before a Long Rest adds a 25% chance it fails. */
-export const castDivination = act((d, ctx, charId: string, spell: string) => {
-  const c = charById(d, charId);
-  if (!c) return;
+/** Each extra casting of these spells before a Long Rest adds a 25% chance of no answer (2024 PHB). */
+function resolveDivination(d: State, ctx: Ctx, c: Character, spell: string, question?: WeatherQuestion): void {
   const before = c.divinationCasts[spell] ?? 0;
   const chance = divinationFailChance(before);
-  c.divinationCasts = { ...c.divinationCasts, [spell]: before + 1 };
-  if (chance === 0) {
-    log(d, `${c.name} casts ${spell} (first time since their last Long Rest): the answer comes normally.`, 'good');
+  c.divinationCasts[spell] = before + 1;
+  if (chance > 0 && die(100, ctx.rng) <= chance) {
+    log(d, `${c.name} casts ${spell} again before a Long Rest (${chance}% chance of no answer). No answer comes.`, 'warn');
     return;
   }
-  const roll = die(100, ctx.rng);
-  const failed = roll <= chance;
-  log(
-    d,
-    `${c.name} casts ${spell} again before a Long Rest: ${chance}% chance it goes wrong, d100 = ${roll}. ${failed ? 'It fails or gives a random reading (see the spell).' : 'The answer comes normally.'}`,
-    failed ? 'warn' : 'good',
-  );
+  if (spell === 'Divination' && question) {
+    const days = commitWeatherWindow(d, ctx, question.days * 24);
+    const wet = days.filter((w) => w.precip !== 'none');
+    const dates = wet.map((w) => formatDate(d.calendar, d.startYear, w.dayIndex));
+    const answer = wet.length === 0 ? 'Dry throughout.' : wet.length === days.length ? 'Precipitation throughout.' : `Precipitation on ${dates.join(', ')}. Dry otherwise.`;
+    log(d, `${c.name}'s Divination on precipitation during ${question.activity.trim()} at ${d.place.name || 'this location'} over the next ${question.days * 24} hours: ${answer}`, 'good');
+  } else {
+    log(d, `${c.name} casts ${spell}. The answer comes normally.`, 'good');
+  }
+}
+
+export const castDivination = act((d, ctx, charId: string, spell: string, question?: WeatherQuestion) => {
+  const c = charById(d, charId);
+  if (!c || !alive(c) || (question && (spell !== 'Divination' || !validWeatherQuestion(question)))) return;
+  resolveDivination(d, ctx, c, spell, question);
 });
 
 /** Replacing a lost spellbook: 1 hour and 10 GP per level of each prepared spell. */
@@ -6923,11 +7057,12 @@ export const readTheSky = act((d, ctx, charId: string) => {
   // Table rule: a good read of clouds, wind and animals also tells tomorrow's weather. Tomorrow will hold to it.
   if (underground || total < dc) return;
   const tomorrow = d.dayIndex + 1;
-  if (!d.forecast || d.forecast.dayIndex !== tomorrow || d.forecast.climate !== d.place.climate) {
+  const committed = committedWeather(d, tomorrow);
+  if (!committed && (!d.forecast || d.forecast.dayIndex !== tomorrow || d.forecast.climate !== d.place.climate)) {
     const next = { ...d, dayIndex: tomorrow, minutes: d.minutes } as State;
     d.forecast = rollWeather({ dayIndex: tomorrow, season: seasonOf(next), climate: d.place.climate, altitudeFt: d.place.altitudeFt, climateAdjustedPrecip: d.settings.climateAdjustedPrecip }, ctx.rng);
   }
-  const f = d.forecast;
+  const f = committed ?? d.forecast!;
   const wet = f.precip === 'none' ? 'a dry day' : `${f.precip} ${f.high <= 32 ? 'snow' : 'rain'}`;
   if (total >= dc + FORECAST_MARGIN) log(d, `${c.name} reads tomorrow in the sky: ${wet}, ${f.wind === 'none' ? 'still air' : `${f.wind} wind`}, a high near ${f.high}°F and a low near ${f.low}°F (table rule).`, 'good');
   else log(d, `${c.name} smells the air and watches the clouds: tomorrow looks like ${f.precip === 'none' ? 'a dry day' : 'wet weather'}${f.wind === 'strong' ? ', with strong wind' : ''} (table rule).`, 'good');
@@ -7002,11 +7137,14 @@ let encounterSerial = 0;
  * a creature encounter or a caster going down breaks it off: the spell fails, no slot is spent and no Material
  * component is consumed. With `circle` (Heroes of Faerûn Circle Magic, optional), secondary casters join in.
  */
-export const castSpell = act((d, ctx, charId: string, spellName: string, mode: 'ritual' | 'slot', targetId: string | null = null, circle: CircleCast | null = null) => {
+export const castSpell = act((d, ctx, charId: string, spellName: string, mode: 'ritual' | 'slot', targetId: string | null = null, circle: CircleCast | null = null, weather?: 'sensor' | WeatherQuestion) => {
   const c = charById(d, charId);
   const own = c?.spells.find((x) => x.name === spellName);
   if (!c || !own || !alive(c)) return;
   let sp = { ...own, ...spellInfo(own, d.spellLibrary) } as CharacterSpell;
+  const divination = DIVINATION_SPELLS.find((name) => name.toLowerCase() === sp.name.toLowerCase());
+  if (weather === 'sensor' && sp.name.toLowerCase() !== 'druidcraft') return;
+  if (weather && weather !== 'sensor' && (divination !== 'Divination' || !validWeatherQuestion(weather))) return;
   // Circle magic: check everything before anything is spent.
   const helpers: Character[] = [];
   let need: HelperSlot = { kind: 'none' };
@@ -7090,6 +7228,8 @@ export const castSpell = act((d, ctx, charId: string, spellName: string, mode: '
   if (helpers.length) {
     log(d, `${c.name} completes ${sp.name} as a Circle spell with ${optTxt.replace(/\.$/, '')}. ${helpers.map((h) => h.name).join(', ')} spend${helpers.length > 1 ? '' : 's'} ${slotNeedText(need)}${helpers.length > 1 && need.kind !== 'none' ? ' each' : ''}.`, 'good', { charIds: casters.map((x) => x.id), sense: circleEndsText(sp.name) });
   } else log(d, `${c.name} casts ${sp.name} ${timeTxt}.`, 'good');
+  if (weather === 'sensor') logWeatherReading(d, ctx, 1, `${c.name}'s Druidcraft Weather Sensor`, false);
+  if (divination) resolveDivination(d, ctx, c, divination, weather === 'sensor' ? undefined : weather);
   if (targetId && TARGET_SPELLS[sp.name]) applySpellTo(d, ctx, sp.name, targetId);
   const extra = circle?.option === 'prolong' ? prolongMinutes(helpers.length) : 0;
   if (sp.durationMinutes || sp.permanent) {
@@ -7915,12 +8055,32 @@ export const claimTreasure = act((d, _ctx, previewId: string, recipient: Holder)
   const preview = d.treasurePreview;
   const holder = holderOf(d, recipient);
   if (!preview || preview.id !== previewId || !holder || holder.char?.kind === 'mount') return;
+  awardTreasure(d, holder, preview);
+  delete d.treasurePreview;
+});
+
+function awardTreasure(d: State, holder: NonNullable<ReturnType<typeof holderOf>>, preview: TreasureRoll): void {
   Object.assign(holder.purse, addCoins(holder.purse, preview.coins));
   if (holder.char) holder.char.gp = Math.round((holder.char.gp + purseValue(preview.coins)) * 100) / 100;
   for (const item of preview.items) storeTreasureItem(holder.items, item);
-  delete d.treasurePreview;
   const found = [...(coinCount(preview.coins) ? [fmtPurse(preview.coins)] : []), ...preview.items.map((item) => `${item.qty} × ${item.name}`)];
   log(d, `${holder.name} receives ${found.join(', ')}.`, 'good');
+}
+
+export const rollDungeonHoard = act((d, ctx, encounterId: string, request: Extract<TreasureRequest, { kind: 'hoard' }>) => {
+  const snapshot = d.encounterHandoffs?.find((e) => e.encounterId === encounterId && e.environment.activity === 'explore');
+  if (!snapshot || snapshot.dungeonHoard) return;
+  snapshot.dungeonHoard = { treasure: rollTreasure(request, ctx.rng), claimed: false };
+  log(d, `A hoard is recorded for ${snapshot.summary} at ${snapshot.environment.place}.`);
+});
+
+export const claimDungeonHoard = act((d, _ctx, encounterId: string, recipient: Holder) => {
+  const hoard = d.encounterHandoffs?.find((e) => e.encounterId === encounterId && e.environment.activity === 'explore')?.dungeonHoard;
+  const holder = holderOf(d, recipient);
+  if (!hoard?.treasure || hoard.claimed || !holder || holder.char?.kind === 'mount') return;
+  awardTreasure(d, holder, hoard.treasure);
+  hoard.claimed = true;
+  delete hoard.treasure;
 });
 
 export const discardTreasure = act((d, _ctx, previewId: string) => {
@@ -8484,24 +8644,79 @@ export const thinIce = act((d, ctx, weightLb: number) => {
   log(d, `The ice here holds ${holds} lb per 10-foot square, and ${weightLb} lb is on it. ${breaks ? 'It cracks and gives way: everyone on it falls into frigid water!' : 'It holds.'}`, breaks ? 'bad' : 'good');
 });
 
-/** A save against a hazard, with damage rolled and applied on a failure (or half on a success where the hazard allows it). */
+function dungeonPoison(s: State, charId: string, minutes: number, source: string, yellowMoldTurns?: number): void {
+  if (yellowMoldTurns != null) s.effects = s.effects.filter((e) => !(e.yellowMoldTurns != null && e.targetIds.includes(charId)));
+  s.effects.push({
+    id: uid(), name: 'Poisoned', kind: 'other', targetIds: [charId], casterId: null,
+    concentration: false, shelter: false, startedAt: absNow(s), endsAt: absNow(s) + minutes, notes: source,
+    yellowMoldTurns,
+  });
+}
+
+/** A save against a hazard, applying damage after the save and recorded damage affinity. */
 export const hazardSave = act((d, ctx, charId: string, id: HazardId, bonus: number) => {
   const c = charById(d, charId);
   const hz = HAZARDS[id];
-  if (!c || !hz.save) return;
+  if (!c || !alive(c) || !hz?.save) return;
   const r = d20('normal', ctx.rng);
   const total = r.value + bonus - 2 * c.exhaustion;
   const ok = total >= hz.save.dc;
   let dmgTxt = '';
   if (hz.save.damage) {
     const dmg = rollExpr(hz.save.damage, ctx.rng) ?? 0;
-    const taken = ok ? (hz.save.halfOnSave ? Math.floor(dmg / 2) : 0) : dmg;
+    const afterSave = ok ? (hz.save.halfOnSave ? Math.floor(dmg / 2) : 0) : dmg;
+    const affinity = hz.save.damageType === 'Cold' ? c.coldResist : hz.save.damageType === 'Fire' ? c.fireResist : 'none';
+    const taken = affinity === 'immunity' ? 0 : affinity === 'resistance' ? Math.floor(afterSave / 2) : afterSave;
     if (taken > 0) {
       dmgTxt = ` Takes ${taken} ${hz.save.damageType} damage.`;
-      Object.assign(d, changeHp(d, ctx, c.id, -taken));
+      dealDamage(d, ctx, c.id, taken);
     }
   }
+  if (!ok && id === 'yellowMold' && alive(charById(d, charId)!)) dungeonPoison(d, charId, 1, 'Yellow Mold spores', 10);
   log(d, `${c.name} vs ${hz.name}: ${hz.save.ability} save ${r.value} ${signed(bonus - 2 * c.exhaustion)} = ${total} against DC ${hz.save.dc}. ${ok ? 'Success.' : `Failure: ${c.name} ${hz.save.onFail}.`}${dmgTxt}`, ok ? 'good' : 'warn');
+});
+
+export const yellowMoldTurn = act((d, ctx, charId: string, bonus: number) => {
+  const c = charById(d, charId);
+  const effect = d.effects.find((e) => e.yellowMoldTurns && e.targetIds.includes(charId) && (e.endsAt ?? 0) > absNow(d));
+  if (!c || !alive(c) || !effect?.yellowMoldTurns) return;
+  const damage = die(10, ctx.rng);
+  const total = die(20, ctx.rng) + bonus - 2 * c.exhaustion;
+  const ends = total >= 15 || effect.yellowMoldTurns === 1;
+  if (ends) d.effects = d.effects.filter((e) => e.id !== effect.id);
+  else effect.yellowMoldTurns -= 1;
+  dealDamage(d, ctx, charId, damage);
+  log(d, `${c.name} takes ${damage} Poison damage from Yellow Mold. End-of-turn Constitution save ${total} vs. DC 15. ${ends ? 'The spores’ Poisoned effect ends.' : 'The poison continues.'}`, ends ? 'info' : 'warn');
+});
+
+function triggerDungeonTrap(d: State, ctx: Ctx, c: Character, trap: DungeonTrap, saveBonus: number): void {
+  if (trap === 'hiddenPit') {
+    const damage = die(6, ctx.rng);
+    dealDamage(d, ctx, c.id, damage);
+    log(d, `${c.name} falls into the Hidden Pit and takes ${damage} Bludgeoning damage.`, 'warn');
+    return;
+  }
+  const needle = trap === 'poisonedNeedle';
+  const dc = needle ? 11 : 13;
+  const total = die(20, ctx.rng) + saveBonus - 2 * c.exhaustion;
+  const passed = total >= dc;
+  const damage = needle ? Math.floor(die(10, ctx.rng) / (passed ? 2 : 1)) : passed ? 0 : rollDice(die(3, ctx.rng), 6, ctx.rng);
+  dealDamage(d, ctx, c.id, damage);
+  if (needle && !passed && alive(charById(d, c.id)!)) dungeonPoison(d, c.id, 60, 'Poisoned Needle');
+  log(d, `${c.name} vs ${DUNGEON_TRAPS[trap].name}. ${needle ? 'Constitution' : 'Dexterity'} save ${total} vs. DC ${dc}: takes ${damage} Poison damage${needle && !passed ? ' and is Poisoned for 1 hour' : ''}.`, passed ? 'info' : 'warn');
+}
+
+export const resolveDungeonTrap = act((d, ctx, charId: string, trap: DungeonTrap, action: 'detect' | 'disarm' | 'trigger', checkBonus: number, saveBonus: number) => {
+  const c = charById(d, charId);
+  const rule = DUNGEON_TRAPS[trap];
+  if (!c || !alive(c) || !rule) return;
+  if (action === 'trigger') return triggerDungeonTrap(d, ctx, c, trap, saveBonus);
+  if (action === 'disarm' && trap !== 'poisonedNeedle') return;
+  const total = die(20, ctx.rng) + checkBonus - 2 * c.exhaustion;
+  const passed = total >= rule.dc;
+  const check = action === 'disarm' ? 'Dexterity (Sleight of Hand)' : rule.skill;
+  log(d, `${c.name} tries to ${action} ${rule.name}: ${check} ${total} vs. DC ${rule.dc}. ${passed ? 'Success.' : 'Failure.'}`, passed ? 'good' : 'warn');
+  if (action === 'disarm' && !passed) triggerDungeonTrap(d, ctx, c, trap, saveBonus);
 });
 
 /** Bastion defensive walls: 250 GP and 10 days per 5-foot square. */
@@ -8728,7 +8943,7 @@ function captureEncounter(s: State, result: EncounterResult, creature: Encounter
   }));
   const snapshot: EncounterHandoff = {
     format: 'life-manager.encounter', version: 1, campaignId, encounterId, revision: 1, rulesEdition: '2024',
-    minute, summary: result.summary, encounterRoll: result.roll, attitude: result.attitude, checkDetail, surprise,
+    minute, summary: result.summary, encounterRoll: result.roll, treasureCr: crNum(creature.cr), attitude: result.attitude, checkDetail, surprise,
     environment: {
       place: s.place.name, activity, terrain: s.place.terrain, shelter: s.place.shelter,
       light: illumination({ phase: lightAt(s.minutes % MIN_PER_DAY, seasonOf(s)).phase, underground: isUnderground(s), lit: lightNow(s, activity === 'rest' ? 'camp' : activity), fullMoon: !isUnderground(s) && fullMoonOut(s) }).level,
@@ -8738,7 +8953,10 @@ function captureEncounter(s: State, result: EncounterResult, creature: Encounter
     participants: [...party, ...opponents], effects,
   };
   (s.encounterHandoffs ??= []).unshift(snapshot);
-  s.encounterHandoffs.length = Math.min(s.encounterHandoffs.length, 12);
+  // Keep the twelve latest encounters and any older encounters with loot waiting to be claimed.
+  if (s.encounterHandoffs.length > 12) {
+    s.encounterHandoffs = s.encounterHandoffs.filter((entry, i) => i < 12 || !!entry.dungeonHoard?.treasure);
+  }
   return snapshot;
 }
 
@@ -8951,11 +9169,24 @@ export function resolveEncounter(s: State, ctx: Ctx, activity: CheckConditions['
   const surprise = surpriseCheck(s, ctx, c.cr, hostile, activity, watchers, net);
   const openingPosition = roadside ? roadOpeningPosition(s.place.terrain, net, ctx.rng) : undefined;
   const snapshot = captureEncounter(s, res, c, activity, watchers, surprise, checkDetail, openingPosition);
-  const dm = `${head} ${res.summary} (CR ${c.cr}${res.row.followers ? ` and ${res.row.followers.creature.cr}` : ''}, rolled ${res.row.count}${res.row.followers ? ` and ${res.row.followers.count}` : ''}; ${res.xp} XP total, ${DIFFICULTY_LABEL[res.difficulty ?? 'low']} for ${party.size} level-${party.level} characters). Starting attitude: ${res.attitude?.attitude} (d20 ${res.attitude?.roll}). They are ${res.distanceFt} feet away (${res.distanceExpr}).${watchNote}${surprise.narrative}${res.attitude?.attitude !== 'Hostile' ? ' They can be parleyed with: an Influence check (DC 15 or the creature’s Intelligence score, whichever is higher) can shift an Indifferent creature.' : ''}`;
+
   const positioned = snapshot.participants.filter((p) => p.openingPosition);
   const positions = openingPosition && positioned.length
     ? ` Opening position for ${positioned.map((p) => p.name).join(', ')}. ${openingPositionText(openingPosition)}.` : '';
   const behavior = monsterBehavior((res.count ?? 1) + (res.followerCount ?? 0), ctx.rng);
+  if (activity !== 'explore' && !s.place.settlement && !underwater && !isUnderground(s) && s.place.terrain !== 'urban' && s.place.shelter !== 'building' && s.place.shelter !== 'cave') {
+    snapshot.arrival = wildernessOpening(ctx.rng, {
+      terrain: s.place.terrain, hostile, canFly: !!c.flags?.includes('f') || !!res.row.followers?.creature.flags?.includes('f'),
+      onRoute: activity === 'travel' && s.place.onRoute, roadsideTrap: net, noticed: surprise.partyNoticed,
+      clearSight: !night && s.weather.precip !== 'heavy',
+      distanceFt: res.distanceFt,
+    });
+  }
+  if (snapshot.arrival?.label === 'Distant Sighting') {
+    snapshot.surprise.narrative = ' The party sees them in time, so there is no surprise.';
+  }
+  const dm = `${head} ${res.summary} (CR ${c.cr}${res.row.followers ? ` and ${res.row.followers.creature.cr}` : ''}, rolled ${res.row.count}${res.row.followers ? ` and ${res.row.followers.count}` : ''}; ${res.xp} XP total, ${DIFFICULTY_LABEL[res.difficulty ?? 'low']} for ${party.size} level-${party.level} characters). Starting attitude: ${res.attitude?.attitude} (d20 ${res.attitude?.roll}). They are ${res.distanceFt} feet away (${res.distanceExpr}).${watchNote}${snapshot.surprise.narrative}${res.attitude?.attitude !== 'Hostile' ? ' They can be parleyed with: an Influence check (DC 15 or the creature’s Intelligence score, whichever is higher) can shift an Indifferent creature.' : ''}`;
+  const arrival = snapshot.arrival ? ` ${snapshot.arrival.label}. ${snapshot.arrival.detail}` : '';
   const portrayal = ` Personality: ${behavior.personality}.${behavior.relationship ? ` ${behavior.relationship}` : ''}`;
   if (tactical && !s.tacticalEncounter) {
     s.tacticalEncounter = tacticalFromHandoff(snapshot, dm + portrayal);
@@ -8963,7 +9194,7 @@ export function resolveEncounter(s: State, ctx: Ctx, activity: CheckConditions['
   const predicate = surprise.trapNoticedBy ? 'A companion spots a net in your path.'
     : surprise.trapTriggeredBy ? 'A net drops across your path as the attackers spring their ambush.'
       : firstSign(c.type, night);
-  log(s, dm + positions + portrayal, res.attitude?.attitude === 'Hostile' ? 'bad' : 'warn', { charIds: watchers.map((w) => w.id), status: false, sense: predicate });
+  log(s, dm + arrival + positions + portrayal, res.attitude?.attitude === 'Hostile' ? 'bad' : 'warn', { charIds: watchers.map((w) => w.id), status: false, sense: predicate });
   for (const w of watchers) s.statusLog.unshift({ id: uid(), stamp: stamp(s), at: absNow(s), charId: w.id, kind: 'encounter', text: `On watch, ${w.name} spots ${res.summary}.`, sense: predicate, tone: 'warn' });
 }
 
@@ -10300,9 +10531,11 @@ export const rideBrelishRoute = act((d, ctx) => {
   setTownModeMut(d, 'active');
   breakCamp(d, ctx);
   d.place = { ...brelishPlace(route.from), name: route.label, terrain: 'urban', settlement: false, shelter: 'building' };
+  ensureWeather(d, ctx);
   log(d, `The ${route.label} departs for ${BRELAND[route.to].name}.`);
   advanceMut(d, ctx, route.travelMinutes, 'work');
   d.place = brelishPlace(route.to);
+  ensureWeather(d, ctx);
   delete d.passage;
   log(d, `The party arrives at ${d.place.name}. ${BRELAND[route.to].authority} keeps watch here.`, 'good');
 });

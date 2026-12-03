@@ -1,3 +1,5 @@
+import { formatClockText } from '../rules/calendar';
+import { useUnits } from './Measurements';
 import { NOISE, UNDERWATER_DISTANCE, type Noise, type UnderwaterVisibility } from '../rules/exploration';
 import { useState } from 'react';
 import { useGame, dispatch, edit } from '../state/store';
@@ -10,22 +12,18 @@ import { senseText } from './senseView';
 import { BookAdvice } from './SettingsTab';
 import { WaysAround } from './WaysAround';
 import { TreasureCard } from './TreasureCard';
-import { ButlerHandoff } from './ButlerHandoff';
 
 type Act = CheckConditions['activity'];
-const ACT_LABEL: Record<Act, string> = { travel: 'Travelling on foot', camp: 'In camp', rest: 'Long Rest', explore: 'Exploring a dungeon' };
 const DIFF_TONE: Record<Difficulty, 'muted' | 'good' | 'info' | 'warn' | 'bad'> = { trivial: 'muted', low: 'good', moderate: 'info', high: 'warn', beyond: 'bad' };
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
-export function EncountersTab() {
-  const [act, setAct] = useState<Act>('travel');
+export function EncountersTab({ activity }: { activity: Act }) {
   return (
     <div className="grid">
       <DangerCard />
-      <ButlerHandoff />
-      <ConditionsCard act={act} setAct={setAct} />
+      <ConditionsCard act={activity} />
       <WhenCard />
-      <TableCard act={act} />
+      <TableCard act={activity} />
       <EncounterDistanceCard />
       <RecentCard />
       <TreasureCard />
@@ -152,7 +150,7 @@ function WhenCard() {
       </div>
       <Rule>
         Table rule. Travel, camp, and rest share elapsed time toward the next check. Camping and resting use the same interval in the same shelter. A party stuck in place uses the exposed interval. Downtime work skips encounter checks.
-        Dungeon checks use exploration turns on the Effects & Ailments tab. Group size follows the 2024 DMG XP budget, with Deadly above High.
+        Dungeon checks use exploration turns under Dungeon exploration. Group size follows the 2024 DMG XP budget, with Deadly above High. Wilderness encounters use the opening types from <a href="https://5e.tools/book.html#xdmg,1,encounters%20with%20other%20creatures,0" target="_blank" rel="noreferrer">Encounters with Other Creatures</a>.
       </Rule>
     </Card>
   );
@@ -172,7 +170,7 @@ const ALL_MODS: { label: string; value: number; when: string }[] = [
   { label: 'Sheltered camp', value: -1, when: 'in a building, a concealed or defensible cave, or under a shelter spell' },
 ];
 
-function ConditionsCard({ act, setAct }: { act: Act; setAct: (a: Act) => void }) {
+function ConditionsCard({ act }: { act: Act }) {
   const s = useGame();
   const info = DANGER[s.place.danger];
   const conditions = E.encounterConditions(s, act);
@@ -187,9 +185,6 @@ function ConditionsCard({ act, setAct }: { act: Act; setAct: (a: Act) => void })
   const need = naturalNeeded(info.on, total);
   return (
     <Card title="Rolling conditions">
-      <div className="form-row">
-        <Select label="The party is" value={act} onChange={(v: Act) => setAct(v)} options={(Object.keys(ACT_LABEL) as Act[]).map((k) => ({ value: k, label: ACT_LABEL[k] }))} />
-      </div>
       {act !== 'travel' && <div className="form-row">
         <Toggle checked={!!s.place.encounterStuck} onChange={(stuck) => edit((d) => { d.place.encounterStuck = stuck; })}
           label="The party is stuck in place" />
@@ -326,6 +321,7 @@ function TableCard({ act }: { act: Act }) {
 }
 
 function EncounterDistanceCard() {
+  const { measure, measureText } = useUnits();
   const s = useGame();
   const [noise, setNoise] = useState<Noise>('normal');
   const underwater = s.place.underwaterVisibility;
@@ -341,17 +337,18 @@ function EncounterDistanceCard() {
           onChange={(v) => edit((state) => { state.place.underwaterVisibility = v || undefined; })}
           options={[
             { value: '', label: 'Above water (use terrain)' },
-            ...Object.entries(UNDERWATER_DISTANCE).map(([value, entry]) => ({ value: value as UnderwaterVisibility, label: `${entry.label} (${entry.feet} ft)` })),
+            ...Object.entries(UNDERWATER_DISTANCE).map(([value, entry]) => ({ value: value as UnderwaterVisibility, label: `${entry.label} (${measure(entry.feet, 'ft')})` })),
           ]}
         />
       </div>
-      {lastNoise && <p className="small" aria-live="polite">{lastNoise.text}</p>}
+      {lastNoise && <p className="small" aria-live="polite">{measureText(lastNoise.text)}</p>}
       <Rule>Audible distance measures how far a sound carries from camp or another source. Underwater visibility sets the starting distance for encounter rolls.</Rule>
     </Card>
   );
 }
 
 function RecentCard() {
+  const { measureText } = useUnits();
   const s = useGame();
   const recent = s.log.filter((l) => l.text.startsWith('Random encounter')).slice(0, 6);
   return (
@@ -360,7 +357,7 @@ function RecentCard() {
       <ul className="plain">
         {recent.map((l) => (
           <li key={l.id} className={`small ${l.tone === 'bad' ? 'bad-text' : ''}`}>
-            <span className="muted">{l.stamp}</span> {l.text}
+            <span className="muted">{formatClockText(l.stamp, s.settings.clockFormat)}</span> {formatClockText(measureText(l.text), s.settings.clockFormat)}
             {l.sense && (
               <div>
                 <em>Players: {senseText(s, l.charIds ?? [], l.sense)}</em>

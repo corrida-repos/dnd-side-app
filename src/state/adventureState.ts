@@ -3,6 +3,7 @@ import type { AdventureState, Character, State } from './types';
 export const ADVENTURE_STATES = {
   travel: 'Travel',
   combat: 'Combat',
+  dungeoneering: 'Dungeoneering',
   nature: 'Stationary in nature',
   town: 'Stationary in town',
 } satisfies Record<AdventureState, string>;

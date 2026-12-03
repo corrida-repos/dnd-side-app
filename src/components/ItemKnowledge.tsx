@@ -1,3 +1,4 @@
+import { formatClockText } from '../rules/calendar';
 import { useState } from 'react';
 import type { Character, MagicItem } from '../state/types';
 import { CLUE_KIND_LABEL, STUDY_LABEL } from '../rules/identify';
@@ -31,6 +32,7 @@ export function playerText(c: Character, it: MagicItem): string {
 
 /** One item as the players see it, with how they learned each thing. */
 export function PlayerItemView({ c, it }: { c: Character; it: MagicItem }) {
+  const s = useGame();
   const p = playerSummary(it);
   const [copied, setCopied] = useState(false);
   return (
@@ -64,7 +66,7 @@ export function PlayerItemView({ c, it }: { c: Character; it: MagicItem }) {
           <ul className="log small">
             {[...(it.findings ?? [])].reverse().map((f) => (
               <li key={f.id}>
-                <span className="muted">{f.stamp}</span> <b>{STUDY_LABEL[f.method]}:</b> {f.text.replace(/\(really:[^)]*\)/g, '')}
+                <span className="muted">{formatClockText(f.stamp, s.settings.clockFormat)}</span> <b>{STUDY_LABEL[f.method]}:</b> {f.text.replace(/\(really:[^)]*\)/g, '')}
               </li>
             ))}
           </ul>

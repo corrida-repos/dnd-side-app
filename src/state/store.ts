@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import type { State } from './types';
-import { createEberronState, createDefaultState, newCharacter, SAVE_VERSION } from './defaults';
+import type { CampaignDeadline, State } from './types';
+import { createEberronState, createDefaultState, newCharacter, SAVE_VERSION, uid } from './defaults';
 import { coinsFor } from '../rules/coins';
 import { MECHANICS, applyTier, matchTier } from '../rules/detailTiers';
 import { ensureWeather, initializeNpcLoyalty, type Ctx } from './engine';
@@ -21,6 +21,8 @@ function migrate(raw: unknown): State | null {
     // Saves made before weatherDamage defaulted off keep the value they had.
     settings: (() => {
       const st = { ...base.settings, weatherDamage: true, ...parsed.settings };
+      st.units = parsed.settings?.units === 'imperial' ? 'imperial' : 'metric';
+      st.clockFormat = parsed.settings?.clockFormat === '12h' ? '12h' : '24h';
       // Physical training follows the existing arms training setting in older saves.
       if (parsed.settings?.physicalTraining === undefined) st.physicalTraining = st.armsTraining;
       if (parsed.settings && parsed.settings.campArt === undefined) {
@@ -88,6 +90,26 @@ function migrate(raw: unknown): State | null {
     towns: (parsed.towns ?? []).map((t) => ({ ...t, buildings: t.buildings.map((b) => (typeof b.keeper === 'string' ? { ...b, keeper: { name: b.keeper as string } } : b)) })),
     trackingStart: parsed.trackingStart ?? (parsed.dayIndex ?? base.dayIndex) * 1440 + (parsed.minutes ?? 0),
   } as State;
+  // Keep the former enemy's authored plans, while retiring its automatic stages.
+  const legacy = parsed as {
+    campaignThreat?: { name: string; intervention?: string; stopped?: boolean };
+    campaignDeadlines?: (CampaignDeadline & { threatStage?: number })[];
+  };
+  if (legacy.campaignThreat) {
+    const threat = legacy.campaignThreat;
+    const steps = (legacy.campaignDeadlines ?? []).filter((entry) => entry.threatStage != null);
+    s.rivals = [...s.rivals, {
+      id: uid(), name: threat.name, idea: 'Campaign antagonist', scope: 'campaign', active: !threat.stopped,
+      goal: steps.at(-1)?.outcome ?? '', assets: '', resolution: threat.intervention,
+      plans: steps.map((step) => [step.warning, step.outcome].filter(Boolean).join(' ')),
+      moves: steps.filter((step) => step.reached && step.ruling !== 'foiled').map((step) => ({
+        at: step.at, text: step.warning, mode: step.ruling === 'scene' ? 'scene' as const : 'background' as const,
+        outcome: step.ruling === 'offscreen' || step.ruling === 'advanced' ? step.outcome : undefined,
+      })).reverse(),
+    }];
+    delete (s as State & { campaignThreat?: unknown }).campaignThreat;
+  }
+  s.campaignDeadlines = (legacy.campaignDeadlines ?? []).filter((entry) => entry.threatStage == null);
   // Characters saved by older versions pick up any newly added fields.
   s.characters = s.characters.map((c) => {
     const merged = { ...newCharacter(), ...c };
@@ -149,6 +171,7 @@ export function dispatch(fn: (s: State, c: Ctx) => State, label?: string): void 
 export function edit(fn: (draft: State) => void): void {
   const d = structuredClone(state);
   fn(d);
+  if (d.magicalForecasts?.length || d.weatherFromForecast) ensureWeather(d, ctx);
   commit(d, false);
 }
 

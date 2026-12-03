@@ -1,3 +1,4 @@
+import { useUnits } from './Measurements';
 import { useMemo, useState } from 'react';
 import { useGame, dispatch, edit } from '../state/store';
 import * as E from '../state/engine';
@@ -75,11 +76,16 @@ function CastPanel({ c }: { c: Character }) {
   const known = c.spells.map((sp) => ({ sp, info: { ...sp, ...spellInfo(sp, s.spellLibrary) } as CharacterSpell }));
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
+  const [sensor, setSensor] = useState(true);
+  const [question, setQuestion] = useState<E.WeatherQuestion>({ activity: '', days: 1 });
   const [helperIds, setHelperIds] = useState<string[]>([]);
   const [option, setOption] = useState<CircleOptionId>('prolong');
   if (!known.length) return null;
   const pick = known.find((k) => k.sp.name === name) ?? known[0];
   const info = pick.info;
+  const druidcraft = info.name.toLowerCase() === 'druidcraft';
+  const divination = info.name.toLowerCase() === 'divination';
+  const weather = druidcraft && sensor ? 'sensor' : divination && question.activity.trim() ? question : undefined;
   const ritualCheck = E.canCastAsRitual(c, info);
   const base = info.castMinutes ?? 0;
   const slots = c.resources.filter((r) => /(spell|pact) slots \(level (\d)\)/i.test(r.name) && Number(/level (\d)/i.exec(r.name)![1]) >= info.level);
@@ -97,15 +103,17 @@ function CastPanel({ c }: { c: Character }) {
           className="small"
           disabled={info.level > 0 && !info.prepared && !info.alwaysPrepared}
           title={info.level > 0 && !info.prepared && !info.alwaysPrepared ? 'Not prepared' : ''}
-          onClick={() => dispatch((st, cx) => E.castSpell(st, cx, c.id, pick.sp.name, 'slot', TARGET_SPELLS[pick.sp.name] ? target || null : null))}
+          onClick={() => dispatch((st, cx) => E.castSpell(st, cx, c.id, pick.sp.name, 'slot', TARGET_SPELLS[pick.sp.name] ? target || null : null, null, weather))}
         >
           Cast ({info.castTime ?? 'casting time'}
           {info.level > 0 ? (slots.length ? `, slot: ${slotLeft} left` : ', uses a slot') : ''})
         </button>
-        <button className="small primary" disabled={!ritualCheck.ok} title={ritualCheck.reason} onClick={() => dispatch((st, cx) => E.castSpell(st, cx, c.id, pick.sp.name, 'ritual'))}>
+        <button className="small primary" disabled={!ritualCheck.ok} title={ritualCheck.reason} onClick={() => dispatch((st, cx) => E.castSpell(st, cx, c.id, pick.sp.name, 'ritual', null, null, weather))}>
           As ritual ({formatDuration(Math.max(1, Math.round(base + RITUAL_EXTRA_MINUTES)))}, no slot)
         </button>
       </div>
+      {druidcraft && <Toggle checked={sensor} onChange={setSensor} label="Weather Sensor (local weather for the next 24 hours)" />}
+      {divination && <DivinationWeatherFields question={question} onChange={setQuestion} />}
       {s.settings.circleMagic && circleEligible(info).ok && <CirclePanel c={c} info={info} helperIds={helperIds} setHelperIds={setHelperIds} option={option} setOption={setOption} target={TARGET_SPELLS[pick.sp.name] ? target || null : null} />}
       {TARGET_SPELLS[pick.sp.name] && (
         <div className="btn-row tight">
@@ -129,8 +137,18 @@ function CastPanel({ c }: { c: Character }) {
   );
 }
 
+export function DivinationWeatherFields({ question, onChange }: { question: E.WeatherQuestion; onChange: (value: E.WeatherQuestion) => void }) {
+  return (
+    <div className="form-row">
+      <Text label="Activity for a local precipitation question (optional)" value={question.activity} onChange={(activity) => onChange({ ...question, activity })} placeholder="e.g. guarding the mountain pass" />
+      {question.activity.trim() && <Num label="Duration from now (days)" min={1} max={7} value={question.days} onChange={(days) => onChange({ ...question, days: Math.round(days) })} />}
+    </div>
+  );
+}
+
 /** Circle Magic (Heroes of Faerûn): secondary casters join a spell that takes 1 minute or longer. */
 function CirclePanel({ c, info, helperIds, setHelperIds, option: picked, setOption, target }: { c: Character; info: CharacterSpell; helperIds: string[]; setHelperIds: (v: string[]) => void; option: CircleOptionId; setOption: (v: CircleOptionId) => void; target: string | null }) {
+  const { measure } = useUnits();
   const s = useGame();
   // Options this spell can use, as far as the app knows (range and area aren't stored, so those are left to the table).
   const usable = CIRCLE_OPTIONS.filter((o) => !optionProblem(info, o.id, 99));
@@ -168,7 +186,7 @@ function CirclePanel({ c, info, helperIds, setHelperIds, option: picked, setOpti
       </button>
       {problem && chosen.length > 0 && <p className="small muted">{problem}</p>}
       <Rule>
-        {c.name} is the primary caster: they choose targets, provide the components, spend the spell's slot and hold its Concentration. Each secondary caster needs the Spellcasting or Pact Magic feature and contributes from within {CIRCLE_RANGE_FT} feet of {c.name}. For the whole casting time everyone takes the Magic action each turn and keeps Concentration, so anything else they concentrate on ends; if anyone's Concentration breaks, the spell fails, no slot is spent and no Material component is consumed. Only one option applies per casting. At the DM's discretion, spellcasting NPCs can spend a use of a spell of the same level or higher in place of a slot.
+        {c.name} is the primary caster: they choose targets, provide the components, spend the spell's slot and hold its Concentration. Each secondary caster needs the Spellcasting or Pact Magic feature and contributes from within {measure(CIRCLE_RANGE_FT, 'ft')} of {c.name}. For the whole casting time everyone takes the Magic action each turn and keeps Concentration, so anything else they concentrate on ends; if anyone's Concentration breaks, the spell fails, no slot is spent and no Material component is consumed. Only one option applies per casting. At the DM's discretion, spellcasting NPCs can spend a use of a spell of the same level or higher in place of a slot.
       </Rule>
     </div>
   );

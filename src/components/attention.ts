@@ -26,10 +26,10 @@ export function attentionItems(s: State): AttentionItem[] {
   const add = (i: AttentionItem) => out.push(i);
 
   for (const item of E.campaignDeadlines(s)) {
-    if (item.at <= now && (item.threatStage == null || item.pause)) add({
+    if (item.at <= now) add({
       id: `deadline-${item.id}`,
       tone: item.pause ? 'bad' : 'warn',
-      text: `${item.threatStage == null ? 'Campaign deadline' : 'Enemy endgame'}: ${item.warning}`,
+      text: `Campaign deadline: ${item.warning}`,
       tab: 'world',
     });
   }
@@ -106,7 +106,7 @@ export function attentionItems(s: State): AttentionItem[] {
   }
   for (const v of s.stashes) if (s.settings.gearWear && v.hullDamaged) add({ id: `hull-${v.id}`, tone: 'warn', text: `The ${v.name} is damaged: half speed until repaired at a dock`, tab: 'storage' });
   for (const n of s.news ?? []) if (!n.delivered && n.arrivesAt - now <= 24 * 60) add({ id: `news-${n.id}`, tone: 'info', text: `News from ${n.place || 'afar'} reaches the party in ${formatDuration(Math.max(1, n.arrivesAt - now))}`, tab: 'world', dmOnly: true });
-  for (const r of s.rivals) if (r.active && r.pressure >= 3) add({ id: `rival-${r.id}`, tone: r.pressure >= 6 ? 'bad' : 'warn', text: `${r.name} is ready to act in person (pressure ${r.pressure})`, tab: 'world' });
+  if (s.rivalMoveDue && s.rivals.some((r) => r.active)) add({ id: 'rival-move', tone: 'info', text: 'Choose a rival’s move after downtime', tab: 'world', dmOnly: true });
 
   // Secrets only the DM should see.
   for (const c of s.characters) {

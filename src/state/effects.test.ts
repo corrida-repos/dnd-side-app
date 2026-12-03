@@ -86,3 +86,24 @@ describe('exploration turns, breath and frigid water', () => {
     expect(E.frigidWater(s, LOW, s.characters[0].id, 12).characters[0].exhaustion).toBe(0);
   });
 });
+
+describe('dungeon traps and hazards', () => {
+  it('triggers the poisoned needle if the disarm check fails', () => {
+    const s = fresh();
+    const c = s.characters[0];
+    const next = E.resolveDungeonTrap(s, LOW, c.id, 'poisonedNeedle', 'disarm', 0, 0);
+    expect(next.characters[0].hp).toBe(c.hp - 1);
+    expect(next.effects).toContainEqual(expect.objectContaining({ name: 'Poisoned', targetIds: [c.id], endsAt: E.absNow(s) + 60 }));
+  });
+
+  it('applies Yellow Mold damage and allows a successful repeat save', () => {
+    const s = fresh();
+    const c = s.characters[0];
+    let next = E.hazardSave(s, LOW, c.id, 'yellowMold', 0);
+    expect(next.characters[0].hp).toBe(c.hp - 2);
+    expect(next.effects.some((e) => e.yellowMoldTurns === 10)).toBe(true);
+    next = E.yellowMoldTurn(next, LOW, c.id, 20);
+    expect(next.characters[0].hp).toBe(c.hp - 3);
+    expect(next.effects.some((e) => e.yellowMoldTurns != null)).toBe(false);
+  });
+});

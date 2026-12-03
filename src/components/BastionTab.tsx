@@ -1,3 +1,4 @@
+import { MeasureInput, useUnits } from './Measurements';
 import { useState } from 'react';
 import { useGame, dispatch, edit } from '../state/store';
 import * as E from '../state/engine';
@@ -196,17 +197,18 @@ function BastionCard({ b }: { b: Bastion }) {
 }
 
 function WallsRow({ b }: { b: Bastion }) {
+  const { measure } = useUnits();
   const [squares, setSquares] = useState(8);
   return (
     <details className="add-facility">
       <summary>Build defensive walls</summary>
       <div className="btn-row tight">
-        <Num value={squares} onChange={(v) => setSquares(Math.max(1, Math.round(v)))} min={1} suffix="5-ft squares" width={3} />
+        <Num value={squares} onChange={(v) => setSquares(Math.max(1, Math.round(v)))} min={1} suffix={`${measure(5, 'ft')} squares`} width={3} />
         <button className="small" onClick={() => dispatch((st, cx) => E.buildWalls(st, cx, b.id, squares))}>
           Build ({(squares * 250).toLocaleString()} GP, {squares * 10} days)
         </button>
       </div>
-      <Rule>Walls are 20 feet high, and each 5-foot square takes 10 days and 250 GP. A Bastion fully enclosed by walls fares better when it&apos;s attacked.</Rule>
+      <Rule>Walls are {measure(20, 'ft')} high, and each {measure(5, 'ft')} square takes 10 days and 250 GP. A Bastion fully enclosed by walls fares better when it&apos;s attacked.</Rule>
     </details>
   );
 }
@@ -260,6 +262,7 @@ function FacilityRow({ b, f }: { b: Bastion; f: Facility }) {
 const METHODS = Object.keys(COMMS) as CommMethod[];
 
 function RemoteCard({ b }: { b: Bastion }) {
+  const { measure, measureText } = useUnits();
   const s = useGame();
   const [method, setMethod] = useState<CommMethod>('messenger');
   const [helper, setHelper] = useState('');
@@ -277,7 +280,7 @@ function RemoteCard({ b }: { b: Bastion }) {
   return (
     <div className="add-facility">
       <div className="btn-row tight">
-        <Num label="Owner's distance" value={b.distanceMiles} onChange={(v) => set({ distanceMiles: Math.max(0, Math.round(v)) })} min={0} suffix="miles" width={4} />
+        <MeasureInput unit="miles" label="Owner's distance" value={b.distanceMiles} onChange={(v) => set({ distanceMiles: Math.max(0, v) })} min={0} width={4} />
         {away ? <Pill tone="warn">Away: orders must be sent</Pill> : <Pill tone="good">At the Bastion: orders given in person</Pill>}
         {away && b.ordersArrived && <Pill tone="good">New orders arrived</Pill>}
       </div>
@@ -291,7 +294,7 @@ function RemoteCard({ b }: { b: Bastion }) {
             </button>
           </div>
           <p className="small muted">
-            {delay == null ? `Out of range (${info.maxMiles} miles at most).` : `Arrives in ${delay === 0 ? 'an instant' : formatDuration(delay)}${cost ? `, costs ${cost} GP` : ''}.`} {info.note}
+            {delay == null ? info.maxMiles == null ? 'Out of range.' : `Out of range (${measure(info.maxMiles, 'miles')} at most).` : `Arrives in ${delay === 0 ? 'an instant' : formatDuration(delay)}${cost ? `, costs ${cost} GP` : ''}.`} {measureText(info.note)}
           </p>
           <Select label="Reports come back by" value={b.reportMethod} onChange={(v: CommMethod) => set({ reportMethod: v })} options={METHODS.filter((m) => !COMMS[m].needs || m === 'sending').map((m) => ({ value: m, label: COMMS[m].label }))} />
           {moving.length > 0 && (

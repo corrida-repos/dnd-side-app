@@ -634,3 +634,33 @@ export function rollOnTable(t: EncounterTable, rng: Rng, underwaterVisibilityFt?
   const summary = `${name(count, row.creature)}${f && followerCount ? ` with ${name(followerCount, f.creature)}` : ''}`;
   return { roll, row, count, xp, difficulty: difficultyOf(xp, t.party), attitude: rollAttitude(row.creature, rng), distanceFt, distanceExpr, followerCount, summary };
 }
+
+const WILDERNESS_OPENINGS = {
+  ambush: { label: 'Ambush', detail: 'The creatures are lying in wait on a route they expect travelers to use.' },
+  attackAbove: { label: 'Attack from Above', detail: 'Flying creatures swoop down toward the party.' },
+  distant: { label: 'Distant Sighting', detail: 'Both groups spot each other across open ground or water.' },
+  chance: { label: 'Found by Chance', detail: 'The groups cross paths while going about their own activities.' },
+  pursuit: { label: 'Pursuit', detail: 'The creatures have been tracking the party and have drawn close enough to interact.' },
+};
+
+const OPEN_TERRAIN = new Set<TerrainType>(['arctic', 'coastal', 'desert', 'grassland', 'hill', 'waterborne']);
+
+/** Set the scene for an outdoor creature encounter using its terrain, attitude and arrival distance. */
+export function wildernessOpening(rng: Rng, options: {
+  terrain: TerrainType;
+  hostile: boolean;
+  canFly: boolean;
+  onRoute: boolean;
+  roadsideTrap: boolean;
+  clearSight: boolean;
+  noticed: boolean;
+  distanceFt: number;
+}): { label: string; detail: string } {
+  if (options.roadsideTrap) return WILDERNESS_OPENINGS.ambush;
+  const eligible = [WILDERNESS_OPENINGS.chance];
+  if (options.hostile && options.onRoute) eligible.push(WILDERNESS_OPENINGS.ambush);
+  if (options.hostile && options.canFly) eligible.push(WILDERNESS_OPENINGS.attackAbove);
+  if (options.noticed && options.clearSight && options.distanceFt >= 100 && OPEN_TERRAIN.has(options.terrain)) eligible.push(WILDERNESS_OPENINGS.distant);
+  if (options.hostile && options.noticed) eligible.push(WILDERNESS_OPENINGS.pursuit);
+  return eligible[die(eligible.length, rng) - 1];
+}

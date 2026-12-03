@@ -1,3 +1,4 @@
+import { useUnits } from './Measurements';
 import { useState } from 'react';
 import { useGame } from '../state/store';
 import { Card, Pill, Toggle, Rule } from './common';
@@ -10,13 +11,14 @@ const players = (cs: Character[]) => cs.filter((c) => c.kind !== 'mount');
 
 /** A checklist per player: what they suffer and need to fix, and the routine upkeep they should do. */
 export function PlayerTodosTab() {
+  const { measureText } = useUnits();
   const s = useGame();
   const [hideSecrets, setHideSecrets] = useState(false);
   const [copied, setCopied] = useState('');
   const list = useFocused((c) => c.kind !== 'mount');
   const copy = (c: Character) => {
     const items = playerItems(s, c).filter((i) => !i.dmOnly);
-    const text = `${c.name}\n${items.map((i) => `- ${i.text}${i.fix ? ` (${i.fix})` : ''}`).join('\n') || '- Nothing to do.'}`;
+    const text = `${c.name}\n${items.map((i) => `- ${measureText(i.text)}${i.fix ? ` (${measureText(i.fix)})` : ''}`).join('\n') || '- Nothing to do.'}`;
     navigator.clipboard?.writeText(text).then(
       () => setCopied(c.id),
       () => setCopied(''),
@@ -67,6 +69,7 @@ function CountPill({ items }: { items: PlayerItem[] }) {
 }
 
 function ItemList({ c, title, items }: { c: Character; title: string; items: PlayerItem[] }) {
+  const { measureText } = useUnits();
   return (
     <>
       <h3>{title}</h3>
@@ -74,8 +77,8 @@ function ItemList({ c, title, items }: { c: Character; title: string; items: Pla
         {items.map((i) => (
           <li key={i.id} className={`attention-item ${i.tone}`}>
             <span>
-              {i.dmOnly && <Pill tone="muted">DM only</Pill>} {i.text}
-              {i.fix && <span className="small muted"> · {i.fix}</span>}
+              {i.dmOnly && <Pill tone="muted">DM only</Pill>} {measureText(i.text)}
+              {i.fix && <span className="small muted"> · {measureText(i.fix)}</span>}
             </span>
             <button className="ghost small" onClick={() => focusOn(c.id, i.tab)}>
               Open

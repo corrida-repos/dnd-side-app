@@ -4,7 +4,7 @@ import { isCaster } from '../rules/spells';
 import { Card } from './common';
 import { FocusBar, SHEET_SECTIONS, setSection, useFocus, useFocused, useSection } from './focus';
 import { AddCharacter, CharacterCard } from './PartyTab';
-import { AfterTheFight, GearCard, MysteryOverview } from './GearTab';
+import { GearCard, MysteryOverview } from './GearTab';
 import { MorningCard } from './MorningTab';
 import { ToolsCard } from './ToolsCard';
 import { PartyKnowledgeCard } from './ItemKnowledge';
@@ -47,7 +47,6 @@ export function CharactersTab() {
       {want('gear') && (
         <div className="grid wide">
           <MysteryOverview />
-          <AfterTheFight />
         </div>
       )}
       {shown.map((c) => (

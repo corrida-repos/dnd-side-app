@@ -1,3 +1,4 @@
+import { MeasureInput, useUnits } from './Measurements';
 import { useState } from 'react';
 import { useGame, dispatch, edit } from '../state/store';
 import * as E from '../state/engine';
@@ -25,9 +26,6 @@ export function EffectsTab() {
     <div className="grid">
       <ActiveCard />
       <AddEffectCard />
-      <ExploreCard />
-      <BreathCard />
-      <HazardCard />
       <ContagionCard />
       {gate.show('Lingering injuries') && <InjuryCard />}
       {gate.show('Madness') && <MadnessCard />}
@@ -110,7 +108,7 @@ function ActiveCard() {
                   <>
                     <Meter value={left} max={total} tone={left <= 10 ? 'bad' : left * 4 <= total ? 'warn' : 'good'} />{' '}
                     <span className={left <= 10 ? 'bad-text' : ''}>
-                      {formatDuration(left)} left · ends {formatClock(e.endsAt! % 1440)}
+                      {formatDuration(left)} left · ends {formatClock(e.endsAt! % 1440, s.settings.clockFormat)}
                       {e.endsAt! - now >= 1440 - (s.minutes % 1440) ? ` in ${Math.ceil((e.endsAt! - now) / 1440)} day(s)` : ''}
                     </span>
                   </>
@@ -214,7 +212,7 @@ function AddEffectCard() {
   );
 }
 
-function ExploreCard() {
+export function ExploreCard() {
   const s = useGame();
   const [what, setWhat] = useState('');
   const lights = s.effects.filter((e) => e.kind === 'light' && e.pausedLeft == null);
@@ -253,7 +251,7 @@ function ExploreCard() {
   );
 }
 
-function BreathCard() {
+export function BreathCard() {
   const s = useGame();
   const [who, setWho] = useState(s.characters[0]?.id ?? '');
   const [mins, setMins] = useState(5);
@@ -292,40 +290,46 @@ function BreathCard() {
   );
 }
 
-function HazardCard() {
+export function HazardCard({ selection }: { selection?: { id: HazardId; onChange: (id: HazardId) => void } }) {
+  const { measureText } = useUnits();
   const s = useGame();
-  const [id, setId] = useState<HazardId>('slipperyIce');
+  const [localId, setLocalId] = useState<HazardId>('slipperyIce');
+  const id = selection?.id ?? localId;
+  const setId = selection?.onChange ?? setLocalId;
   const [who, setWho] = useState(s.characters[0]?.id ?? '');
   const [bonus, setBonus] = useState(0);
   const [hours, setHours] = useState(1);
   const [weight, setWeight] = useState(300);
   const hz = HAZARDS[id];
+  const targetId = s.characters.find((c) => c.id === who)?.id ?? s.characters[0]?.id ?? '';
+  const mold = s.effects.find((e) => e.yellowMoldTurns != null && e.targetIds.includes(targetId));
   return (
     <Card title="Hazards">
       <div className="form-row">
         <Select label="Hazard" value={id} onChange={setId} options={(Object.keys(HAZARDS) as HazardId[]).map((k) => ({ value: k, label: HAZARDS[k].name }))} />
-        <Select label="Who" value={who} onChange={setWho} options={s.characters.map((c) => ({ value: c.id, label: c.name }))} />
+        <Select label="Who" value={targetId} onChange={setWho} options={s.characters.map((c) => ({ value: c.id, label: c.name }))} />
       </div>
-      <p className="small">{hz.summary}</p>
+      <p className="small">{measureText(hz.summary)}</p>
       {hz.save && (
         <div className="btn-row tight">
           <Num label={`${hz.save.ability} save bonus`} value={bonus} onChange={(v) => setBonus(Math.round(v))} width={2} />
-          <button className="small" onClick={() => dispatch((st, cx) => E.hazardSave(st, cx, who, id, bonus))}>
+          <button className="small" onClick={() => dispatch((st, cx) => E.hazardSave(st, cx, targetId, id, bonus))}>
             Roll the save (DC {hz.save.dc}){hz.save.damage ? `, ${hz.save.damage} ${hz.save.damageType}` : ''}
           </button>
         </div>
       )}
+      {id === 'yellowMold' && mold && <button className="small" onClick={() => dispatch((st, cx) => E.yellowMoldTurn(st, cx, targetId, bonus))}>Resolve next poisoned turn ({mold.yellowMoldTurns} left)</button>}
       {id === 'deepWater' && (
         <div className="btn-row tight">
           <Num value={hours} onChange={(v) => setHours(Math.max(1, Math.round(v)))} min={1} suffix="hours" width={2} />
-          <button className="small" onClick={() => dispatch((st, cx) => E.deepWater(st, cx, who, hours))}>
+          <button className="small" onClick={() => dispatch((st, cx) => E.deepWater(st, cx, targetId, hours))}>
             Swim through deep water
           </button>
         </div>
       )}
       {id === 'thinIce' && (
         <div className="btn-row tight">
-          <Num value={weight} onChange={(v) => setWeight(Math.max(0, Math.round(v)))} min={0} suffix="lb on a square" width={4} />
+          <MeasureInput unit="lb" value={weight} onChange={(v) => setWeight(Math.max(0, v))} min={0} suffix="on a square" width={4} />
           <button className="small" onClick={() => dispatch((st, cx) => E.thinIce(st, cx, weight))}>
             Test the ice
           </button>

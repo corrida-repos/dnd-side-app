@@ -48,13 +48,14 @@ describe('debts', () => {
 });
 
 describe('rivals', () => {
-  it('a rival advances when downtime finishes and pressure builds', () => {
-    let s = town();
-    s = E.addRival(s, ctx(), 'Magistrate Orvane', '');
-    s.projects = [{ id: 'p', name: 'Research', kind: 'activity', charIds: [s.characters[0].id], daysRequired: 1, daysDone: 0, costGp: 0, notes: '', done: false }];
-    s = E.workOnProjects(s, ctx(), ['p']);
-    s = E.resolveActivityProject(s, ctx(), 'p', { bonuses: [0], gp: 50 });
-    expect(s.rivals[0].pressure).toBeGreaterThanOrEqual(1);
-    expect(s.log.some((l) => l.text.startsWith('Rival: Magistrate Orvane'))).toBe(true);
+  it('prompts after a workweek and records only the move the DM selects', () => {
+    let s = E.addRival(town(), ctx(), 'Magistrate Orvane', '', 'campaign');
+    s.settings.encounters = false;
+    s = E.startDowntimeSkip(s, ctx(), 12, []);
+    expect(s.rivalMoveDue).toBe(true);
+    expect(s.rivals[0].moves).toBeUndefined();
+    s = E.recordRivalMove(s, ctx(), s.rivals[0].id, 'Convince the council to back their rival', 'background', 'The vote passes.');
+    expect(s.rivalMoveDue).toBe(false);
+    expect(s.rivals[0].moves).toMatchObject([{ text: 'Convince the council to back their rival', outcome: 'The vote passes.' }]);
   });
 });

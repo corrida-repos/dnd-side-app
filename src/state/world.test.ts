@@ -71,9 +71,63 @@ describe('divination limits', () => {
     s = E.castDivination(s, ctx(), id, 'Augury');
     const fail = E.castDivination(s, LOW, id, 'Augury');
     expect(fail.log[0].text).toContain('25% chance');
-    expect(fail.log[0].text).toContain('fails');
+    expect(fail.log[0].text).toContain('No answer comes');
     expect(E.castDivination(s, HIGH, id, 'Augury').log[0].text).toContain('normally');
     expect(E.longRest(fail, ctx(), false).characters[0].divinationCasts).toEqual({});
+  });
+});
+
+describe('magical weather forecasts', () => {
+  it('uses Druidcraft’s next 24 hours, including tomorrow, and keeps the same roll after a save and reroll', () => {
+    let s = fresh((d) => {
+      d.minutes = 16 * 60;
+      d.characters[0].spells = [{ name: 'Druidcraft', level: 0, prepared: true, alwaysPrepared: false }];
+    });
+    const id = s.characters[0].id;
+    expect(E.castSpell(s, HIGH, id, 'Druidcraft', 'slot').magicalForecasts).toBeUndefined();
+    s = E.castSpell(s, HIGH, id, 'Druidcraft', 'slot', null, null, 'sensor');
+    const tomorrow = E.committedWeather(s, s.dayIndex + 1);
+    expect(tomorrow?.precip).toBe('heavy');
+    expect(E.committedWeather(s, s.dayIndex + 2)).toBeUndefined();
+    expect(s.log[0].text).toContain('16:00');
+
+    s = E.readInfernalMachineWeather(s, LOW);
+    expect(E.committedWeather(s, s.dayIndex + 1)).toEqual(tomorrow);
+    s = E.advance(JSON.parse(JSON.stringify(s)), LOW, 8 * 60);
+    expect(s.weather).toEqual(tomorrow);
+    expect(E.rerollWeather(s, LOW).weather).toEqual(tomorrow);
+  });
+
+  it('applies seven days of committed weather at the forecast location', () => {
+    let s = fresh((d) => { d.minutes = 0; d.place.name = 'Mountain pass'; });
+    const start = s.dayIndex;
+    const id = s.characters[0].id;
+    s = E.castDivination(s, HIGH, id, 'Divination', { activity: 'guarding the pass', days: 7 });
+    const weather = s.magicalForecasts!.map((entry) => entry.weather);
+    expect(weather).toHaveLength(7);
+    expect(s.log[0].text).toContain('guarding the pass');
+    expect(E.committedWeather(s, start + 7)).toBeUndefined();
+
+    s.place.name = 'Another pass';
+    s = E.advance(s, LOW, 1440);
+    expect(s.weather).not.toEqual(weather[1]);
+    s.place.name = 'Mountain pass';
+    E.ensureWeather(s, LOW);
+    expect(s.weather).toEqual(weather[1]);
+
+    for (const expected of weather.slice(2)) {
+      s = E.advance(s, LOW, 1440);
+      expect(s.weather).toEqual(expected);
+    }
+  });
+
+  it('does not commit weather when a repeated casting gets no answer', () => {
+    let s = fresh();
+    const id = s.characters[0].id;
+    s = E.castDivination(s, LOW, id, 'Divination');
+    s = E.castDivination(s, LOW, id, 'Divination', { activity: 'harvesting', days: 7 });
+    expect(s.log[0].text).toContain('No answer comes');
+    expect(s.magicalForecasts).toBeUndefined();
   });
 });
 

@@ -1,3 +1,4 @@
+import { useUnits } from './Measurements';
 import type { Character } from '../state/types';
 import { exhaustionBreakdown, exhaustionSummary } from '../rules/survival';
 import { formatDuration } from '../rules/calendar';
@@ -8,6 +9,7 @@ import type { Load } from '../state/engine';
 
 /** Every debuff on a character, each labelled with what caused it. */
 export function Debuffs({ c, now, empty = true, load }: { c: Character; now: number; empty?: boolean; load?: Load }) {
+  const { measure } = useUnits();
   const parts = exhaustionBreakdown(c);
   const items: JSX.Element[] = [];
   if (c.diedAt != null || c.exhaustion >= 6) items.push(<Pill key="dead" tone="bad">{c.exhaustion >= 6 ? 'Dead (Exhaustion 6)' : 'Dead'}</Pill>);
@@ -86,7 +88,7 @@ export function Debuffs({ c, now, empty = true, load }: { c: Character; now: num
     );
   if (load && load.level !== 'light')
     items.push(
-      <Pill key="load" tone={load.level === 'encumbered' ? 'warn' : 'bad'} title={`${load.total} of ${load.capacity} lb carried`}>
+      <Pill key="load" tone={load.level === 'encumbered' ? 'warn' : 'bad'} title={`${measure(load.total, 'lb')} of ${measure(load.capacity, 'lb')} carried`}>
         {LOAD_LABEL[load.level].split(' (')[0]}
       </Pill>,
     );

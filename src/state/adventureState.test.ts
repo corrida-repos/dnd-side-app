@@ -34,12 +34,12 @@ describe('adventure state', () => {
   });
 
   it('shows combat during a handoff and resumes the previous party state when the handoff ends', () => {
-    const s = setAdventureState(createDefaultState(ctx.rng), ctx, 'travel');
+    const s = setAdventureState(createDefaultState(ctx.rng), ctx, 'dungeoneering');
     const away = newCharacter({ adventureState: 'town' });
     s.tacticalEncounter = {} as TacticalEncounter;
     expect(adventureStateOf(s)).toBe('combat');
     expect(adventureStateOf(s, away)).toBe('town');
     delete s.tacticalEncounter;
-    expect(adventureStateOf(s)).toBe('travel');
+    expect(adventureStateOf(s)).toBe('dungeoneering');
   });
 });

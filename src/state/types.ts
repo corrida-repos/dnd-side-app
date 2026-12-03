@@ -1,3 +1,7 @@
+import type { RivalScope, RivalMove } from '../rules/rivals';
+import type { Dungeon } from '../rules/dungeonGenerator';
+import type { Franchise } from '../rules/franchise';
+import type { UnitSystem } from '../rules/units';
 import type { EncounterHandoff } from '../rules/encounterHandoff';
 import type { NpcProfile } from '../rules/npcs';
 import type { UnderwaterVisibility } from '../rules/exploration';
@@ -7,7 +11,7 @@ import type { Danger } from '../rules/encounters';
 import type { PhysicalAbility } from '../rules/physicalTraining';
 import type { ArmsKind } from '../rules/armsTraining';
 import type { ClimateId, Weather } from '../rules/weather';
-import type { Calendar } from '../rules/calendar';
+import type { Calendar, ClockFormat } from '../rules/calendar';
 import type { ProjectKind } from '../rules/crafting';
 import type { FacilitySize, Order } from '../rules/bastion';
 import type { Recharge } from '../rules/upkeep';
@@ -41,7 +45,9 @@ export type ClassName = CasterClass | 'Barbarian' | 'Fighter' | 'Monk' | 'Rogue'
 export type Shelter = 'none' | 'tent' | 'building' | 'cave';
 export type Abundance = 'abundant' | 'limited' | 'scarce';
 export type Pace = 'fast' | 'normal' | 'slow';
-export type AdventureState = 'travel' | 'combat' | 'nature' | 'town';
+export type CampaignSetting = 'generic' | 'eberron' | 'forgotten-realms';
+
+export type AdventureState = 'travel' | 'combat' | 'nature' | 'town' | 'dungeoneering';
 
 export type Activity = 'camp' | 'rest' | 'travel' | 'work';
 export type Tone = 'info' | 'warn' | 'bad' | 'good';
@@ -205,6 +211,7 @@ export interface RestFocus {
 }
 
 export interface ActiveEffect {
+  yellowMoldTurns?: number;
   artMorale?: boolean;
   id: string;
   name: string;
@@ -792,6 +799,8 @@ export interface BastionGuest extends NpcProfile {
 
 export interface Business {
   id: string;
+  kind?: string;
+  franchise?: Franchise;
   name: string;
   ownerId: string;
   /** Daily maintenance cost in GP. */
@@ -895,17 +904,9 @@ export interface CampaignDeadline {
   outcome: string;
   at: number;
   rivalId?: string;
-  threatStage?: number;
   pause: boolean;
   reached?: boolean;
   ruling?: 'scene' | 'offscreen' | 'advanced' | 'foiled';
-}
-
-export interface CampaignThreat {
-  name: string;
-  intervention?: string;
-  stage: number;
-  stopped?: boolean;
 }
 
 export interface DowntimeSkip {
@@ -916,7 +917,6 @@ export interface DowntimeSkip {
 }
 
 export interface Rival extends NpcProfile {
-  scheduled?: boolean;
   id: string;
   name: string;
   /** Who they are (idea), what they want, and what they can bring to bear. */
@@ -925,8 +925,10 @@ export interface Rival extends NpcProfile {
   assets: string;
   /** Plans the DM has written; each downtime advances one (otherwise a generic move). */
   plans: string[];
-  /** Grows each time the rival acts; thresholds call for direct action. */
-  pressure: number;
+  scope?: RivalScope;
+  connection?: string;
+  resolution?: string;
+  moves?: RivalMove[];
   active: boolean;
 }
 
@@ -1019,6 +1021,8 @@ export interface StatusEntry {
 }
 
 export interface Settings {
+  units: UnitSystem;
+  clockFormat: ClockFormat;
   /** Optional rule (Forgotten Realms: Heroes of Faerûn): Circle Magic for spells with a casting time of 1 minute or longer. */
   circleMagic: boolean;
   autoRollSaves: boolean;
@@ -1408,7 +1412,7 @@ export interface NewsItem {
 export interface State {
   /** Most recent applied D&D Beyond export time, by Beyond campaign ID. */
   ddbCampaignRefreshes?: Record<number, number>;
-  setting?: 'eberron';
+  setting?: CampaignSetting;
   campaignId?: string;
   encounterHandoffs?: EncounterHandoff[];
   passage?: { routeId: string; departure: number; passengerIds: string[] };
@@ -1430,6 +1434,9 @@ export interface State {
   weatherHistory: Weather[];
   /** Tomorrow's weather, read from the sky ahead of time (table rule); used when that day comes if the climate matches. */
   forecast?: Weather | null;
+  magicalForecasts?: { location: string; altitudeFt: number; weather: Weather }[];
+  /** Today's weather came from a location-specific magical forecast. */
+  weatherFromForecast?: boolean;
   fire: Fire;
   stores: Stores;
   characters: Character[];
@@ -1489,7 +1496,8 @@ export interface State {
   /** Rivals working against the party during downtime (Xanathar's). */
   rivals: Rival[];
   campaignDeadlines?: CampaignDeadline[];
-  campaignThreat?: CampaignThreat;
+  rivalDowntimeDays?: number;
+  rivalMoveDue?: boolean;
   clockSkipUntil?: number;
   downtimeSkip?: DowntimeSkip;
   /** A rival's bribed officials make the next crime harder (+5 DC). */
@@ -1502,6 +1510,7 @@ export interface State {
   encounterClock: number;
   /** Exploration turns since the last automatic wandering monster check. */
   exploreTurns: number;
+  dungeons?: Dungeon[];
   /** Creatures left out of the random encounter tables. */
   encounterExclude: string[];
   /** Imported books (5etools source codes) left out of the random encounter tables. */

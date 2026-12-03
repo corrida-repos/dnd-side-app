@@ -1,4 +1,5 @@
-import { EnemyForceCard } from './EnemyForce';
+import { DivinationWeatherFields } from './MorningTab';
+import { RivalsCard } from './RivalsCard';
 import { CampaignDeadlinesCard } from './CampaignDeadlines';
 import { NpcProfile } from './NpcProfile';
 import { useState } from 'react';
@@ -8,12 +9,11 @@ import { PowerCard } from './PowerCard';
 import { useGame, dispatch, edit } from '../state/store';
 import * as E from '../state/engine';
 import { uid } from '../state/defaults';
-import { CALENDARS, calendarMonths, daysUntilHoliday, dateFromIndex, formatClock, formatDate, formatDuration, indexFromDate } from '../rules/calendar';
+import { calendarMonths, daysUntilHoliday, dateFromIndex, formatClock, formatDate, formatDuration, indexFromDate } from '../rules/calendar';
 import { GIFT_TYPES, type GiftType } from '../rules/hazards';
 import { DIVINATION_SPELLS, divinationFailChance, moonPhase, RESURRECTION_SPELLS, RITUAL_PRESETS } from '../rules/longterm';
 import { Card, Meter, Num, Pill, Select, Text, Toggle, Rule } from './common';
 import { useGate } from './gate';
-import { RIVAL_IDEAS, RIVAL_ESCALATION } from '../rules/rivals';
 import { PATRONS, type PatronKind } from '../rules/patrons';
 import { REGIONS, type RegionKind } from '../rules/regions';
 import { WaysAround } from './WaysAround';
@@ -33,7 +33,6 @@ export function WorldTab() {
     <div className="grid">
       <SkyCard />
       <FactionsCard />
-      <EnemyForceCard />
       <MarksCard />
       {gate.show('Paths to power') && <PowerCard />}
       {gate.show('Piety and the gods') && <PietyCard />}
@@ -57,6 +56,8 @@ export function WorldTab() {
 function CalendarSetup() {
   const s = useGame();
   const d = dateFromIndex(s.calendar, s.startYear, s.dayIndex);
+  const hour = Math.floor(s.minutes / 60);
+  const setTime = (minutes: number) => edit((st) => void (st.minutes = minutes));
   const setDate = (year: number, month: number, day: number) =>
     edit((st) => {
       st.dayIndex = Math.max(0, indexFromDate(st.calendar, st.startYear, year, month, day));
@@ -64,20 +65,8 @@ function CalendarSetup() {
   return (
     <details className="calendar-setup">
       <summary>
-        Change the calendar, date or time <span className="muted small">{s.calendar.name}</span>
+        Change the current date or time <span className="muted small">{s.calendar.name}</span>
       </summary>
-      <Select
-        label="Calendar"
-        value={s.calendar.id}
-        onChange={(id) =>
-          edit((st) => {
-            const keep = dateFromIndex(st.calendar, st.startYear, st.dayIndex);
-            st.calendar = structuredClone(CALENDARS[id]);
-            st.dayIndex = Math.max(0, indexFromDate(st.calendar, st.startYear, keep.year, Math.min(keep.monthIndex, st.calendar.months.length - 1), keep.day));
-          })
-        }
-        options={Object.values(CALENDARS).map((c) => ({ value: c.id, label: c.name }))}
-      />
       <div className="form-row">
         <Num label="Year" value={d.year} onChange={(v) => edit((st) => {
           const year = Math.round(v);
@@ -88,17 +77,21 @@ function CalendarSetup() {
         <Num label="Day" value={d.day} onChange={(v) => setDate(d.year, d.monthIndex, Math.round(v))} min={1} max={d.month.days} width={3} />
       </div>
       <div className="form-row">
-        <label className="field">
+        {s.settings.clockFormat === '12h' ? <>
+          <Num label="Hour" value={hour % 12 || 12} onChange={(v) => setTime((Math.floor(v) % 12 + (hour >= 12 ? 12 : 0)) * 60 + s.minutes % 60)} min={1} max={12} width={2} />
+          <Num label="Minute" value={s.minutes % 60} onChange={(v) => setTime(hour * 60 + Math.floor(v))} min={0} max={59} width={2} />
+          <Select label="AM or PM" value={hour < 12 ? 'AM' : 'PM'} onChange={(value) => setTime((hour % 12 + (value === 'PM' ? 12 : 0)) * 60 + s.minutes % 60)} options={['AM', 'PM']} />
+        </> : <label className="field">
           <span className="field-label">Time</span>
           <input
             type="time"
             value={formatClock(s.minutes)}
             onChange={(e) => {
               const [h, m] = e.target.value.split(':').map(Number);
-              if (!Number.isNaN(h) && !Number.isNaN(m)) edit((st) => void (st.minutes = h * 60 + m));
+              if (!Number.isNaN(h) && !Number.isNaN(m)) setTime(h * 60 + m);
             }}
           />
-        </label>
+        </label>}
       </div>
       <Rule>Setting the date or time directly skips the hourly and end-of-day checks. To have them run, use the time buttons in the bar at the top.</Rule>
     </details>
@@ -123,7 +116,7 @@ function SkyCard() {
     <Card title="Calendar, moon and holidays">
       <p>
         <b>{formatDate(s.calendar, s.startYear, s.dayIndex)}</b>
-        {!s.settings.noTimepiece && <span className="muted small"> · {formatClock(s.minutes)}</span>}
+        {!s.settings.noTimepiece && <span className="muted small"> · {formatClock(s.minutes, s.settings.clockFormat)}</span>}
       </p>
       <CalendarSetup />
       <p>
@@ -351,11 +344,13 @@ function DivinationCard() {
   const casters = s.characters.filter((c) => c.kind !== 'mount' && c.diedAt == null);
   const [who, setWho] = useState(casters[0]?.id ?? '');
   const [spell, setSpell] = useState(DIVINATION_SPELLS[0]);
+  const [question, setQuestion] = useState<E.WeatherQuestion>({ activity: '', days: 1 });
   const c = casters.find((x) => x.id === who) ?? casters[0];
   if (!c) return null;
   const casts = c.divinationCasts[spell] ?? 0;
   return (
     <Card title="Divination limits">
+      <p className="small muted">Use this when the casting is handled at the table.</p>
       <div className="form-row">
         <Select label="Caster" value={c.id} onChange={setWho} options={casters.map((x) => ({ value: x.id, label: x.name }))} />
         <Select label="Spell" value={spell} onChange={setSpell} options={DIVINATION_SPELLS} />
@@ -363,8 +358,9 @@ function DivinationCard() {
       <p className="small">
         Cast {casts} time(s) since the last Long Rest. The next casting has a <b>{divinationFailChance(casts)}%</b> chance of going wrong.
       </p>
-      <button onClick={() => dispatch((st, cx) => E.castDivination(st, cx, c.id, spell))}>Cast {spell}</button>
-      <Rule>Each extra casting before a Long Rest adds a cumulative 25% chance of a random or missing answer. Counts reset when the caster finishes a Long Rest. Check the exact wording of each spell.</Rule>
+      {spell === 'Divination' && <DivinationWeatherFields question={question} onChange={setQuestion} />}
+      <button onClick={() => dispatch((st, cx) => E.castDivination(st, cx, c.id, spell, spell === 'Divination' && question.activity.trim() ? question : undefined))}>Record {spell}</button>
+      <Rule>Under the 2024 rules, each extra casting before a Long Rest adds a cumulative 25% chance of no answer. Counts reset when the caster finishes a Long Rest.</Rule>
       <WaysAround topic={'divination'} />
     </Card>
   );
@@ -422,68 +418,6 @@ function renownPerk(r: number): string {
   if (r >= 10) return 'Potions and scrolls, favors, backup';
   if (r >= 3) return 'Respected: Friendly members, shelter in need';
   return '';
-}
-
-function RivalsCard() {
-  const s = useGame();
-  const [name, setName] = useState('');
-  const [idea, setIdea] = useState('');
-  const set = (id: string, patch: Partial<(typeof s.rivals)[number]>) => edit((d) => void Object.assign(d.rivals.find((x) => x.id === id)!, patch));
-  const active = s.rivals.filter((r) => r.active);
-  return (
-    <Card title="Rivals">
-      {active.length === 0 && <p className="muted small">No active rivals. Xanathar's suggests two or three, at least one a villain.</p>}
-      <ul className="plain">
-        {s.rivals.map((r) => (
-          <li key={r.id} className="facility">
-            <div className="armor-row">
-              <span>
-                <b>{r.name}</b> <span className="small muted">{r.idea}</span>{' '}
-                <Pill tone={r.pressure >= 6 ? 'bad' : r.pressure >= 3 ? 'warn' : 'muted'}>Pressure {r.pressure}</Pill> {!r.active && <Pill tone="good">Resolved</Pill>}
-              </span>
-              <span className="btn-row tight">
-                <button className="ghost small" onClick={() => set(r.id, { active: !r.active })}>
-                  {r.active ? 'Resolved' : 'Reactivate'}
-                </button>
-                <button className="ghost tiny" aria-label={`Remove ${r.name}`} onClick={() => edit((d) => void (d.rivals = d.rivals.filter((x) => x.id !== r.id)))}>
-                  ✕
-                </button>
-              </span>
-            </div>
-            <NpcProfile profile={r} />
-            {r.active && (
-              <>
-                <Toggle label="Advance on scheduled deadlines" checked={!!r.scheduled} onChange={(v) => set(r.id, { scheduled: v })} />
-                <div className="form-row">
-                  <Text label="Goal" value={r.goal} onChange={(v) => set(r.id, { goal: v })} placeholder="What they want, and why the party is in the way" />
-                  <Text label="Assets" value={r.assets} onChange={(v) => set(r.id, { assets: v })} placeholder="Money, allies, influence" />
-                </div>
-                <label className="field grow">
-                  <span className="field-label">Plans (one per line)</span>
-                  <textarea rows={2} value={r.plans.join('\n')} onChange={(e) => set(r.id, { plans: e.target.value.split('\n') })} />
-                </label>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-      <div className="form-row">
-        <Text label="Name" value={name} onChange={setName} placeholder="e.g. Magistrate Orvane" />
-        <Select label="Who they are" value={idea} onChange={setIdea} options={[{ value: '', label: 'Roll one' }, ...RIVAL_IDEAS.map((x) => ({ value: x, label: x }))]} />
-      </div>
-      <div className="btn-row">
-        <button className="small" onClick={() => (dispatch((st, cx) => E.addRival(st, cx, name.trim(), idea)), setName(''))}>
-          Add rival
-        </button>
-        <button className="small ghost" disabled={!active.length} onClick={() => dispatch((st, cx) => E.advanceRival(st, cx))}>
-          A rival makes a move
-        </button>
-      </div>
-      <Rule>
-        Xanathar&apos;s: rivals work against the party between adventures. Each time downtime is resolved, a rival advances one of its plans (yours, or a generic move: rumors cost renown, sabotage hurts a business or Bastion facility, bribes make the next crime harder, toughs take coin, complaints become fines). Complications marked as rival-friendly name the rival. Pressure {Object.keys(RIVAL_ESCALATION).join(', ')} calls for the rival to act in person (table rule).
-      </Rule>
-    </Card>
-  );
 }
 
 function PatronCard() {

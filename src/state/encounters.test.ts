@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as E from './engine';
-import { rollOnTable } from '../rules/encounters';
+import { rollOnTable, wildernessOpening } from '../rules/encounters';
 import { encounterHandoffJson } from '../rules/encounterHandoff';
 import { createDefaultState, newCharacter } from './defaults';
 import type { State } from './types';
@@ -343,4 +343,32 @@ it('keeps roadside nets out of encounters at camp, in flight, and with ordinary 
   const beasts = roadsideParty();
   beasts.bestiary = [{ ...beasts.bestiary[0], name: 'Wolf', type: 'beast' }];
   expect(E.rollRandomEncounter(beasts, LOW, 'travel').tacticalEncounter?.context).not.toMatch(/net/i);
+});
+
+describe('wilderness encounter openings and dungeon loot', () => {
+  it('uses the five openings when their conditions fit', () => {
+    const options = { terrain: 'grassland', hostile: true, canFly: true, onRoute: true, roadsideTrap: false, clearSight: true, noticed: true, distanceFt: 160 } as const;
+    expect([0, 0.2, 0.4, 0.6, 0.8].map((r) => wildernessOpening(ctx(r).rng, options).label))
+      .toEqual(['Found by Chance', 'Ambush', 'Attack from Above', 'Distant Sighting', 'Pursuit']);
+    expect(wildernessOpening(HIGH.rng, { ...options, roadsideTrap: true }).label).toBe('Ambush');
+    expect(wildernessOpening(HIGH.rng, { ...options, hostile: false, terrain: 'forest' }).label).toBe('Found by Chance');
+    const encounter = E.rollRandomEncounter(fresh(), LOW, 'travel');
+    expect(encounter.encounterHandoffs?.[0]?.arrival?.label).toBeTruthy();
+    expect(encounter.tacticalEncounter?.context).toContain(encounter.encounterHandoffs![0].arrival!.label);
+  });
+
+  it('stores the hoard with a dungeon encounter and awards it only once', () => {
+    const s = E.rollRandomEncounter(fresh(), LOW, 'explore');
+    const id = s.encounterHandoffs![0].encounterId;
+    const target = s.characters[0];
+    const request = { kind: 'hoard', cr: 0, theme: 'Arcana', rarity: 'common', monetary: 'coins', unitValue: 0 } as const;
+    let current = E.rollDungeonHoard(s, LOW, id, request);
+    expect(current.encounterHandoffs![0].dungeonHoard).toMatchObject({ claimed: false, treasure: { coins: { gp: 200 } } });
+    current = E.rollDungeonHoard(current, HIGH, id, request);
+    current = E.claimDungeonHoard(current, LOW, id, `c:${target.id}`);
+    expect(current.characters[0].gp).toBe(target.gp + 200);
+    expect(current.encounterHandoffs![0].dungeonHoard).toEqual({ claimed: true });
+    expect(E.claimDungeonHoard(current, LOW, id, `c:${target.id}`).characters[0].gp).toBe(target.gp + 200);
+    expect(E.rollDungeonHoard(current, LOW, id, request).encounterHandoffs![0].dungeonHoard).toEqual({ claimed: true });
+  });
 });

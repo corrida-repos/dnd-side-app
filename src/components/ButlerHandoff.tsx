@@ -1,3 +1,4 @@
+import { useUnits } from './Measurements';
 import { useState } from 'react';
 import { DISPOSITIONS, FIGHT_OR_FLIGHT_DC, fightOrFlightText, openingPositionText, parseTacticalResult, type Disposition, type TacticalEncounter, type TacticalResult } from '../rules/butler';
 import { dispatch, edit, useGame } from '../state/store';
@@ -16,6 +17,7 @@ function download(text: string, name: string) {
 }
 
 export function ButlerHandoff() {
+  const { measure, measureText } = useUnits();
   const s = useGame();
   const encounter = s.tacticalEncounter;
   const [text, setText] = useState('');
@@ -49,7 +51,7 @@ export function ButlerHandoff() {
       {!encounter ? (snapshot ? <>
         <Select label="Encounter" value={snapshot.encounterId} onChange={setSnapshotId} options={snapshots.map((entry) => ({
           value: entry.encounterId,
-          label: `${entry.summary} · ${formatDate(s.calendar, s.startYear, Math.floor(entry.minute / 1440))} ${formatClock(entry.minute % 1440)}`,
+          label: `${entry.summary} · ${formatDate(s.calendar, s.startYear, Math.floor(entry.minute / 1440))} ${formatClock(entry.minute % 1440, s.settings.clockFormat)}`,
         }))} />
         <button onClick={() => {
           setSelection(undefined);
@@ -57,10 +59,10 @@ export function ButlerHandoff() {
           dispatch((d, c) => selectTacticalEncounter(d, c, snapshot.encounterId));
         }}>Review recorded encounter</button>
       </> : <p className="small muted">Roll a creature encounter here to prepare a handoff.</p>) : <>
-        <p><strong>{encounter.title}</strong> near {encounter.place}, {encounter.distanceFt} ft away.</p>
+        <p><strong>{encounter.title}</strong> near {encounter.place}, {measure(encounter.distanceFt, 'ft')} away.</p>
         <details>
           <summary>Review encounter setup</summary>
-          <p className="small">{encounter.context}</p>
+          <p className="small">{measureText(encounter.context)}</p>
         </details>
         {encounter.attitude && <p className="small">Starting attitude: {encounter.attitude}. Decide whether to approach, parley, withdraw, or take the encounter into rounds.</p>}
         <FightOrFlightReview key={encounter.id} encounter={encounter} onResolve={(outcome) => {
