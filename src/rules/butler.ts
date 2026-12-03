@@ -38,6 +38,7 @@ export interface TacticalParticipant {
   name: string;
   side: 'party' | 'encounter';
   influencedAlly?: boolean;
+  fightsForParty?: boolean;
   ddbId?: number;
   source?: string;
   creatureName?: string;
@@ -127,6 +128,7 @@ function participant(x: unknown): x is TacticalParticipant {
   return object(x) && str(x.id) && str(x.name) && ['party', 'encounter'].includes(String(x.side)) &&
     optional(x.ddbId, (value) => int(value, 1, Number.MAX_SAFE_INTEGER)) && optional(x.source, str) && optional(x.creatureName, str) &&
     optional(x.influencedAlly, bool) && (x.influencedAlly !== true || x.side === 'encounter') &&
+    optional(x.fightsForParty, bool) &&
     optional(x.openingPosition, validOpeningPosition) && (x.openingPosition === undefined || x.side === 'encounter') &&
     optional(x.roadNetRestrained, bool) && (x.roadNetRestrained !== true || x.side === 'party') &&
     optional(x.surprised, bool) && optional(x.initiative, (value) => int(value, -999, 999)) && optional(x.asleep, bool) && optional(x.vitals, validVitals);
@@ -154,7 +156,7 @@ function upgradePreviousEncounter(x: RecordValue): RecordValue {
         hp: p.hp, maxHp: p.maxHp, tempHp: p.tempHp,
         status: p.hp > 0 ? 'alive' : p.stable ? 'stable' : 'dying', successes: 0, failures: 0, conditions: exhaustion,
       } : undefined;
-      return { id: p.id, name: p.name, side: p.side, ddbId: p.ddbId, surprised: p.surprised,
+      return { id: p.id, name: p.name, side: p.side, ddbId: p.ddbId, surprised: p.surprised, fightsForParty: p.fightsForParty,
         asleep: p.resting, roadNetRestrained: p.roadNetRestrained, openingPosition: p.openingPosition, source: creature.source, creatureName: creature.name, vitals };
     }) : x.participants;
   return {

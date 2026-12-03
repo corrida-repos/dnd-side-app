@@ -1,4 +1,4 @@
-import { canBeSidekick, trainingNeeded, trustNeeded } from '../rules/taming';
+import { trainingNeeded, trustNeeded } from '../rules/taming';
 import { useSyncExternalStore } from 'react';
 import type { CampaignDeadline, State } from './types';
 import { createEberronState, createDefaultState, newCharacter, SAVE_VERSION, uid } from './defaults';
@@ -121,9 +121,8 @@ function migrate(raw: unknown): State | null {
   for (const target of s.taming ?? []) {
     const companion = s.characters.find((entry) => entry.id === target.mountId);
     if (companion?.tamed) companion.tamed.cr ??= target.cr;
-    if (canBeSidekick(target.cr)) continue;
-    if (target.stage !== 'tamed') target.needed = Math.max(target.needed, trustNeeded(target.cr, target.int, target.raised));
-    if (target.training) target.training.needed = Math.max(target.training.needed, trainingNeeded(target.cr, target.int));
+    if (target.stage !== 'tamed') target.needed = trustNeeded(target.cr, target.int, target.raised);
+    if (target.training) target.training.needed = trainingNeeded(target.cr, target.int);
   }
   initializeNpcLoyalty(s);
   ensureWeather(s, ctx);

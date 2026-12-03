@@ -9044,8 +9044,11 @@ function captureEncounter(s: State, result: EncounterResult, creature: Encounter
   const encounterId = uid();
   const campaignId = s.campaignId ??= uid();
   const watchIds = new Set(watchers.map((w) => w.id));
-  const party: HandoffParticipant[] = s.characters.filter((c) => alive(c) && mountWithParty(c) && (!c.tamed || canBeSidekick(tamedCreatureCr(s, c) ?? ''))).map((c) => ({
+  const party: HandoffParticipant[] = s.characters.filter((c) => alive(c) && mountWithParty(c)).map((c) => ({
     id: c.id, side: 'party', kind: c.sidekick ? 'sidekick' : c.kind === 'mount' ? 'mount' : 'character',
+    fightsForParty: c.kind === 'mount'
+      ? (!c.tamed || canBeSidekick(tamedCreatureCr(s, c) ?? '')) && Boolean(c.sidekick || c.tamed?.trained.includes('commands'))
+      : undefined,
     name: c.name, ddbId: c.ddbId, hp: c.hp, maxHp: c.maxHp, tempHp: c.tempHp, exhaustion: c.exhaustion,
     dying: c.dying, stable: c.stable, surprised: surprise.partySurprised, roadNetRestrained: surprise.roadNetRestrainedId === c.id || undefined, vitals: tacticalVitals(s, c),
     watching: watchIds.has(c.id), resting: activity === 'rest' && s.restStart != null && !c.trance && !watchIds.has(c.id) && !surprise.alarm,
@@ -9819,8 +9822,7 @@ export const tameSession = act((d, ctx, id: string, a: Omit<TameAids, 'attitude'
       t.stage = 'tamed';
       const m = tamedMount(d, t);
       t.mountId = m.id;
-      const sidekick = canBeSidekick(t.cr) ? ` Optional rule (Tasha's Cauldron): at CR ${t.cr} it can join as a sidekick with the Warrior or Expert class, at the party's average level.` : '';
-      return void log(d, `${who} work${rolls.length > 1 ? '' : 's'} with ${t.name}. ${rollTxt}.${feedTxt} ${trustCue(t.creature, t.trust, t.needed)} ${t.name} is tamed and joins the party: it needs food and water every day like any mount. An eligible rider can use it as an independent mount.${canBeSidekick(t.cr) ? " In a fight it acts independently until trained." : " Above CR ½, it stays a companion or mount and is left out of the party’s combat handoff."}${sidekick}`, 'good', { charIds: ids });
+      return void log(d, `${who} work${rolls.length > 1 ? '' : 's'} with ${t.name}. ${rollTxt}.${feedTxt} ${trustCue(t.creature, t.trust, t.needed)} ${t.name} joins as a tamed companion and needs food and water every day. An eligible rider can use it as an independent mount.${canBeSidekick(t.cr) ? ' It can also be trained to fight for the party or recruited as a sidekick.' : ''}`, 'good', { charIds: ids });
     }
     const next = currentDC(t.int, t.cr, t.trust);
     const dcTxt = next !== dc ? ` Trust ${gain > 0 ? '+' : ''}${gain}${capped}: the next session is DC ${next} (it started at ${startDC}).` : gain ? ` Trust ${gain > 0 ? '+' : ''}${gain}${capped}.` : '';

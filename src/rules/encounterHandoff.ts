@@ -10,6 +10,7 @@ export interface HandoffParticipant {
   id: string;
   side: 'party' | 'encounter';
   influencedAlly?: boolean;
+  fightsForParty?: boolean;
   kind: 'character' | 'sidekick' | 'mount' | 'hireling' | 'creature';
   name: string;
   ddbId?: number;
@@ -102,6 +103,7 @@ export function tacticalFromHandoff(handoff: EncounterHandoff, context?: string)
     context: `${handoff.arrival ? `${handoff.arrival.label}. ${handoff.arrival.detail} ` : ''}${context ?? handoff.surprise.narrative.trim()} ${summary}${effects}`.slice(0, 4000),
     participants: handoff.participants.map((p) => ({
       id: p.id, name: p.name, side: p.side, ddbId: p.ddbId, influencedAlly: p.influencedAlly,
+      fightsForParty: p.fightsForParty,
       source: p.creature?.source, creatureName: p.creature?.name,
       surprised: p.surprised, asleep: p.resting, roadNetRestrained: p.roadNetRestrained, openingPosition: p.openingPosition, vitals: p.vitals,
     })),

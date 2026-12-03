@@ -79,6 +79,7 @@ export function ButlerHandoff() {
                 setSelection({ id: encounter.id, excluded: next });
               }} />
             {p.openingPosition && <span className="small">{openingPositionText(p.openingPosition)}</span>}
+            {p.fightsForParty !== undefined && <span className="small muted">{p.fightsForParty ? 'Combat ally' : 'Mount or companion only'}</span>}
             {p.side === 'encounter' && (p.influencedAlly || !encounterAllyProblem(s, encounter.id, p)) && <Toggle checked={!!p.influencedAlly} label={`${p.name} agreed to fight alongside the party`}
               onChange={(allied) => dispatch((d, c) => setInfluencedEncounterAlly(d, c, encounter.id, p.id, allied))} />}
           </div>)}
