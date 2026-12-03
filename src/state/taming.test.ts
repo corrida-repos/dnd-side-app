@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as E from './engine';
 import { createDefaultState, newCharacter } from './defaults';
+import { getState, importState, undo } from './store';
 import type { State } from './types';
 import { canTame, charmSpellsFor, currentDC, dayOutcome, influenceDC, missedDays, NO_AIDS, sessionAttitude, sessionResult, tameCheck, tameDC, trainingNeeded, trustNeeded, bigEnoughToRide, type TamerFacts } from '../rules/taming';
 
@@ -145,7 +146,7 @@ describe('taming a wild creature', () => {
     s = E.tameSession(s, NAT20, id, none);
     expect(s.taming![0].stage).toBe('tamed');
     s = E.startTraining(s, ctx(), id, 'mount');
-    expect(s.taming![0].training).toMatchObject({ kind: 'mount', needed: 4 });
+    expect(s.taming![0].training).toMatchObject([{ kind: 'mount', needed: 4 }]);
     for (let i = 0; i < 2; i++) s = E.tameSession(nextDay(s), NAT20, id, none);
     expect(s.taming![0].trained).toEqual(['mount']);
     expect(s.characters.find((c) => c.name === 'Talon')!.tamed!.trained).toEqual(['mount']);
@@ -276,16 +277,37 @@ it('leaves an eligible mount’s stats intact until it completes combat training
   const mountId = s.taming![0].mountId!;
   const hp = s.characters.find((c) => c.id === mountId)!.maxHp;
   s = E.startTraining(s, ctx(), target.id, 'mount');
-  s = E.tameSession(nextDay(s), NAT20, target.id, none);
+  s = E.tameSession(nextDay(s), ctx(0.7), target.id, none);
+  s = E.startTraining(s, ctx(), target.id, 'commands');
+  s = E.startTraining(s, ctx(), target.id, 'mount');
+  expect(s.taming![0].training).toMatchObject([{ kind: 'mount', progress: 1 }, { kind: 'commands', progress: 0 }]);
+  const before = s;
+  s = E.tameSession(nextDay(s), ctx(0.7), target.id, none);
+  expect(s.minutes).toBe(before.minutes + 60);
+  expect(s.stores.foodRawLb).toBe(before.stores.foodRawLb - 4);
+  expect(s.taming![0].training).toEqual([{ kind: 'commands', progress: 1, needed: 2 }]);
+  expect(E.tameSession(s, NAT20, target.id, none).taming![0].training).toEqual(s.taming![0].training);
   expect(s.characters.find((c) => c.id === mountId)).toMatchObject({ maxHp: hp, tamed: { trained: ['mount'] } });
   expect(s.characters.find((c) => c.id === mountId)?.sidekick).toBeUndefined();
   const mounted = E.rollRandomEncounter(s, NAT1, 'camp');
   expect(mounted.tacticalEncounter?.participants.find((p) => p.id === mountId)?.fightsForParty).toBe(false);
-  s = E.startTraining(s, ctx(), target.id, 'commands');
   s = E.tameSession(nextDay(s), NAT20, target.id, none);
+  expect(s.characters.find((c) => c.id === mountId)?.tamed?.trained).toEqual(['mount', 'commands']);
   expect(s.characters.find((c) => c.id === mountId)?.sidekick?.cls).toBe('warrior');
   const recruited = E.rollRandomEncounter(s, NAT1, 'camp');
   expect(recruited.tacticalEncounter?.participants.find((p) => p.id === mountId)?.fightsForParty).toBe(true);
+});
+
+it('preserves training progress when importing a save with one active goal', () => {
+  const s = begin(griffon);
+  const target = s.taming![0];
+  const save = { ...s, taming: [{ ...target, stage: 'tamed', training: { kind: 'mount', progress: 2, needed: 4 } }] };
+  expect(importState(save)).toBe(true);
+  try {
+    expect(getState().taming![0].training).toEqual([{ kind: 'mount', progress: 2, needed: 4 }]);
+  } finally {
+    undo();
+  }
 });
 
 it('upgrades a saved combat-trained companion only once', () => {

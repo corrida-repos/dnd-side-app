@@ -1256,7 +1256,7 @@ export interface TameTarget {
   retryAt: number | null;
   /** The party member it became once tamed. */
   mountId?: string;
-  training?: { kind: 'mount' | 'commands'; progress: number; needed: number };
+  training?: { kind: 'mount' | 'commands'; progress: number; needed: number }[];
   trained: ('mount' | 'commands')[];
   /** Raised from an egg or newborn rather than tamed from the wild. */
   raised?: boolean;

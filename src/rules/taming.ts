@@ -1,5 +1,5 @@
 import { SIDEKICK_MAX_CR } from './sidekicks';
-import type { Size } from '../state/types';
+import type { Size, TameTarget } from '../state/types';
 import { SIZES } from './survival';
 
 /**
@@ -65,6 +65,12 @@ export const TAME_MIN_DC = 10;
  */
 export function currentDC(int: number, cr: string, trust: number, progress = 0): number {
   return Math.max(TAME_MIN_DC, tameDC(int, cr) - Math.max(0, trust) - Math.max(0, progress));
+}
+
+/** When several goals share a session, use the DC of the least practiced goal. */
+export function tameSessionDC(target: Pick<TameTarget, 'int' | 'cr' | 'trust' | 'training'>): number {
+  const progress = target.training?.map((goal) => goal.progress) ?? [];
+  return currentDC(target.int, target.cr, target.trust, progress.length ? Math.min(...progress) : 0);
 }
 
 /** Table rule: however many people work with it, it can't learn more than this in a day. */

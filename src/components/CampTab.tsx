@@ -23,7 +23,7 @@ import { ATTITUDE_LABEL, GIFT_MIN_GP, HELPED_TRUST, RECRUIT_MAX_FAILS, recruitCu
 import { ROLE_LABEL, SIDEKICK_ANIMALS, SIDEKICK_CLASS_LABEL, SIDEKICK_KIND_IDS, SIDEKICK_KINDS, type SidekickKind } from '../rules/sidekicks';
 import type { Recruit } from '../state/types';
 import { SRD_POOL } from '../rules/encounters';
-import { AID_LABEL, bigEnoughToRide, canBeSidekick, canTame, charmSpellsFor, currentDC, NO_AIDS, TAME_MIN_DC, TRUST_PER_DAY_MAX, sessionAttitude, STABLE_DAYS, TAMED_RULES, tameCheck, tameDC, TAME_MAX_FAILS, TAME_MAX_INT, TAMEABLE_TYPES, TRAINING_LABEL, trainingNeeded, trustCue, trustNeeded, type Attitude, type TameAids, type TameTraining } from '../rules/taming';
+import { AID_LABEL, bigEnoughToRide, canBeSidekick, canTame, charmSpellsFor, NO_AIDS, TAME_MIN_DC, TRUST_PER_DAY_MAX, sessionAttitude, STABLE_DAYS, TAMED_RULES, tameCheck, tameDC, tameSessionDC, TAME_MAX_FAILS, TAME_MAX_INT, TAMEABLE_TYPES, TRAINING_LABEL, trainingNeeded, trustCue, trustNeeded, type Attitude, type TameAids, type TameTraining } from '../rules/taming';
 
 /** Camp in the order it happens: make camp (fire, watch, meals), mind the stores, then live off the land. */
 export function CampTab() {
@@ -915,7 +915,8 @@ function TameCard() {
         const sc = tm ? tameCheck(E.tamerFacts(tm), t, { ...sessionAids, ...shared }) : null;
         const others = tamers.filter((c) => c.id !== t.tamerId && c.id !== helper);
         const crew = (team[t.id] ?? []).filter((cid) => others.some((c) => c.id === cid));
-        const dcNow = currentDC(t.int, t.cr, t.trust, t.training?.progress ?? 0);
+        const training = t.training ?? [];
+        const dcNow = tameSessionDC(t);
         const dcStart = tameDC(t.int, t.cr);
         const rollTxt = (c: { skill: string; mode: string; bonus: number; dice: number[] }) => `${c.skill}${modeTxt(c.mode)} ${c.bonus >= 0 ? '+' : ''}${c.bonus}${c.dice.map((n) => ` +1d${n}`).join('')}`;
         return (
@@ -943,14 +944,15 @@ function TameCard() {
             <p className="small">
               {t.stage === 'wary' && (t.retryAt && t.retryAt > now ? `It keeps its distance. Try the same way again in ${formatDuration(t.retryAt - now)}, or try another way (charm it, talk to it).` : 'It may let you near now: try the approach again below.')}
               {t.stage === 'bonding' && trustCue(t.creature, t.trust, t.needed)}
-              {t.training && ` Training ${TRAINING_LABEL[t.training.kind]}: ${t.training.progress}/${t.training.needed}.`}
+              {training.map((goal) => ` Training ${TRAINING_LABEL[goal.kind]}: ${goal.progress}/${goal.needed}.`).join('')}
             </p>
-            {(t.stage === 'bonding' || t.training) && (
+            {(t.stage === 'bonding' || training.length > 0) && (
               <>
                 <p className="small">
                   <b>DC {dcNow}</b>
                   {dcNow < dcStart ? ` (down from ${dcStart})` : ''}
-                  {dcNow > TAME_MIN_DC ? `: each trust point${t.training ? ' or training session' : ''} lowers it by 1, to DC ${TAME_MIN_DC}.` : ': as low as it goes.'}
+                  {dcNow > TAME_MIN_DC ? `: each trust point${training.length ? ' or point of training progress' : ''} lowers it by 1, to DC ${TAME_MIN_DC}.` : ': as low as it goes.'}
+                  {training.length > 1 && ' Both goals share the daily session and use the higher training DC.'}
                   {t.stage === 'bonding' && att !== 'friendly' && ` At ${Math.ceil(t.needed / 2)} trust it turns Friendly: Advantage.`}
                   {sc?.ok && ` ${tm?.name}: ${rollTxt(sc)}.`}
                   {crew.map((cid) => {
@@ -970,15 +972,14 @@ function TameCard() {
               </>
             )}
             <div className="btn-row">
-              {(t.stage === 'bonding' || t.training) && (
+              {(t.stage === 'bonding' || training.length > 0) && (
                 <button className="primary" disabled={doneToday} title={doneToday ? 'One session a day' : undefined} onClick={() => dispatch((st, cx) => E.tameSession(st, cx, t.id, sessionAids, crew))}>
-                  {t.training ? 'Train' : 'Work with it'} (1 h){doneToday ? ': done today' : ''}
+                  {training.length > 1 ? 'Train both goals' : training.length ? 'Train' : 'Work with it'} (1 h){doneToday ? ': done today' : ''}
                 </button>
               )}
               {t.stage === 'tamed' &&
-                !t.training &&
                 (['mount', 'commands'] as TameTraining[])
-                  .filter((k) => !t.trained.includes(k))
+                  .filter((k) => !t.trained.includes(k) && !training.some((goal) => goal.kind === k))
                   .map((k) => (
                     <button key={k} disabled={k === 'mount' && !!tm && !bigEnoughToRide(t.size, tm.size)} title={k === 'mount' && tm && !bigEnoughToRide(t.size, tm.size) ? `Too small to carry ${tm.name}` : undefined} onClick={() => dispatch((st, cx) => E.startTraining(st, cx, t.id, k))}>
                       Train {k === 'commands' && canBeSidekick(t.cr) && s.settings.sidekicks ? 'to follow commands and fight with the party' : TRAINING_LABEL[k]} ({trainingNeeded(t.cr, t.int)} sessions)
@@ -1073,7 +1074,7 @@ function TameCard() {
         {TAMED_RULES.map((r) => (
           <span key={r}>{r} </span>
         ))}
-        Training takes half the taming time again, starting from the tamed creature's low DC and dropping 1 per session learned; bad days never undo taming, but {TAME_MAX_FAILS} in a row lose a session of training.
+        Each training goal takes half the taming time. One daily session can advance both goals using the higher DC. Each point of progress lowers that goal’s DC by 1. After {TAME_MAX_FAILS} bad days in a row, each active goal loses a point of progress.
       </Rule>
       <WaysAround topic={'taming'} />
     </Card>

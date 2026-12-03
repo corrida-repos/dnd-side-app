@@ -44,7 +44,7 @@ import { businessValue, AWAY_PROGRESS, BUILD_SPELLS, BUSINESS_DEBT_PENALTY, BUSI
 import { HAZARDS, type GiftType, type HazardId } from '../rules/hazards';
 import { ARCANA_DC, STUDY_MINUTES, type StudyMethod } from '../rules/identify';
 import { FEED_LB_PER_DAY, MOUNT_CAPACITY, carryingCapacity, COINS_PER_LB, estimateWeight, loadLevel, parseInventory, RATION_WEIGHT, type LoadLevel } from '../rules/encumbrance';
-import { bigEnoughToRide, canBeSidekick, canTame, crValue, currentDC, dayOutcome, missedDays, NO_AIDS, resultGain, sessionAttitude, sessionResult, tameCheck, tameDC, TRUST_PER_DAY_MAX, TAME_MAX_FAILS, TAME_RETRY_MINUTES, TAME_SESSION_MINUTES, trainingNeeded, TRAINING_LABEL, trustCue, trustNeeded, type TameAids, type TamerFacts, type TameTraining } from '../rules/taming';
+import { bigEnoughToRide, canBeSidekick, canTame, crValue, dayOutcome, missedDays, NO_AIDS, resultGain, sessionAttitude, sessionResult, tameCheck, tameDC, tameSessionDC, TRUST_PER_DAY_MAX, TAME_MAX_FAILS, TAME_RETRY_MINUTES, TAME_SESSION_MINUTES, trainingNeeded, TRAINING_LABEL, trustCue, trustNeeded, type TameAids, type TamerFacts, type TameTraining } from '../rules/taming';
 import { BUTCHER_DC, BUTCHER_MINUTES, isEdible, MEAT_LB, STRANGE_TYPES, yieldsHide, type Creature } from '../rules/hunting';
 import { CURE_DC, CURE_LB_PER_RATION, CURE_MAX_LB, CURE_MINUTES, curedRations, FEAST_FEAR_RELIEF, FEAST_STRESS_RELIEF, feastTempHp, HEARTY_SAVES, isFeast, MEAL_BUFF_MINUTES, MEAL_STRESS_RELIEF, tastyTempHp, WARM_SAVES } from '../rules/cooking';
 import { TALKS_TO_BEASTS, ATTITUDE_LABEL, HELPED_TRUST, hasAdvantage, RECRUIT_MAX_FAILS, RECRUIT_SESSION_MINUTES, recruitCue, recruitDC, sessionTrust, TRUST_NEEDED, type RecruitAids, type RecruitAttitude } from '../rules/recruiting';
@@ -9798,7 +9798,7 @@ export const tameSession = act((d, ctx, id: string, a: Omit<TameAids, 'attitude'
   if (!t || t.stage === 'wary') return;
   const tamer = charById(d, t.tamerId);
   if (!tamer || !alive(tamer)) return void log(d, `${t.name}'s tamer can't work with it right now.`, 'warn');
-  if (t.stage === 'tamed' && !t.training) return void log(d, `${t.name} is tamed. Choose something to train it for first.`, 'warn');
+  if (t.stage === 'tamed' && !t.training?.length) return void log(d, `${t.name} is tamed. Choose something to train it for first.`, 'warn');
   if (t.lastSessionDay === d.dayIndex) return void log(d, `${tamer.name} has already worked with ${t.name} today (table rule: one session a day).`, 'warn');
   if (t.stage === 'bonding') {
     const missed = missedDays(t.lastSessionDay ?? t.startedDay, d.dayIndex);
@@ -9824,8 +9824,7 @@ export const tameSession = act((d, ctx, id: string, a: Omit<TameAids, 'attitude'
   }
   advanceMut(d, ctx, TAME_SESSION_MINUTES, 'camp');
   t.lastSessionDay = d.dayIndex;
-  const progress = t.training?.progress ?? 0;
-  const dc = currentDC(t.int, t.cr, t.trust, progress);
+  const dc = tameSessionDC(t);
   const startDC = tameDC(t.int, t.cr);
   const attitude = sessionAttitude(t.trust, t.needed, t.stage === 'tamed');
   const shared = { attitude, food: fed, unwilling: false, stable: a.stable, threatened: a.threatened };
@@ -9859,43 +9858,49 @@ export const tameSession = act((d, ctx, id: string, a: Omit<TameAids, 'attitude'
       t.mountId = m.id;
       return void log(d, `${who} work${rolls.length > 1 ? '' : 's'} with ${t.name}. ${rollTxt}.${feedTxt} ${trustCue(t.creature, t.trust, t.needed)} ${t.name} joins as a tamed companion and needs food and water every day. An eligible rider can use it as an independent mount.`, 'good', { charIds: ids });
     }
-    const next = currentDC(t.int, t.cr, t.trust);
+    const next = tameSessionDC(t);
     const dcTxt = next !== dc ? ` Trust ${gain > 0 ? '+' : ''}${gain}${capped}: the next session is DC ${next} (it started at ${startDC}).` : gain ? ` Trust ${gain > 0 ? '+' : ''}${gain}${capped}.` : '';
     const friendly = attitude === 'indifferent' && t.trust * 2 >= t.needed ? ` It now counts as Friendly, so later sessions have Advantage (2024 PHB attitudes).` : '';
     return void log(d, `${who} work${rolls.length > 1 ? '' : 's'} with ${t.name}. ${rollTxt}.${feedTxt}${dcTxt} ${trustCue(t.creature, t.trust, t.needed)}${friendly}${t.fails ? ` (${t.fails} bad day${t.fails > 1 ? 's' : ''} in a row)` : ''}`, gain > 0 ? 'good' : 'warn', { charIds: ids });
   }
 
-  // Training a tamed creature: failures never undo it, they just waste the day.
-  const tr = t.training!;
-  if (t.fails >= TAME_MAX_FAILS) {
-    tr.progress = Math.max(0, tr.progress - 1);
-    t.fails = 0;
-  }
-  tr.progress = Math.max(0, tr.progress + Math.max(0, gain));
-  if (tr.progress >= tr.needed) {
-    t.trained = [...new Set([...t.trained, tr.kind])];
-    delete t.training;
+  const setback = t.fails >= TAME_MAX_FAILS ? 1 : 0;
+  if (setback) t.fails = 0;
+  const training = t.training!;
+  for (const goal of training) goal.progress = Math.max(0, goal.progress + Math.max(0, gain) - setback);
+  const completed = training.filter((goal) => goal.progress >= goal.needed).map((goal) => goal.kind);
+  const remaining = training.filter((goal) => goal.progress < goal.needed);
+  t.training = remaining.length ? remaining : undefined;
+  const details: string[] = [];
+  if (completed.length) {
+    t.trained.push(...completed);
     const m = t.mountId ? charById(d, t.mountId) : undefined;
     if (m) m.tamed = { cr: t.cr, tamerId: t.tamerId, trained: [...t.trained] };
-    if (tr.kind === 'commands' && canBeSidekick(t.cr)) makeSidekickMut(d, ctx, m, 'warrior', 'attacker', t.cr, false);
-    const what =
-      tr.kind === 'mount'
-        ? `${t.name} now accepts a rider and can be a controlled mount (2024 PHB).${t.movement !== 'land' ? ' A flying or swimming mount needs an Exotic Saddle.' : ''}`
-        : `${t.name} now follows simple commands from ${tamer.name}: come, stay, fetch${m?.sidekick ? ', guard and attack' : ''} (table rule).`;
-    return void log(d, `${who} train${rolls.length > 1 ? '' : 's'} ${t.name}. ${rollTxt}.${feedTxt} ${what}`, 'good', { charIds: ids });
+    if (completed.includes('mount')) {
+      details.push(`${t.name} now accepts a rider and can be a controlled mount (2024 PHB).${t.movement !== 'land' ? ' A flying or swimming mount needs an Exotic Saddle.' : ''}`);
+    }
+    if (completed.includes('commands')) {
+      if (canBeSidekick(t.cr)) makeSidekickMut(d, ctx, m, 'warrior', 'attacker', t.cr, false);
+      details.push(`${t.name} now follows simple commands from ${tamer.name}: come, stay, fetch${m?.sidekick ? ', guard and attack' : ''} (table rule).`);
+    }
   }
-  const next = currentDC(t.int, t.cr, t.trust, tr.progress);
-  log(d, `${who} train${rolls.length > 1 ? '' : 's'} ${t.name} ${TRAINING_LABEL[tr.kind]}. ${rollTxt}: ${gain > 0 ? `it learns a little more${capped}` : 'a wasted day'}.${feedTxt} About ${tr.needed - tr.progress} more good session${tr.needed - tr.progress === 1 ? '' : 's'} to go${next !== dc ? `; next session DC ${next}` : ''}.`, gain > 0 ? 'good' : 'warn', { charIds: ids });
+  if (remaining.length) {
+    details.push(...remaining.map((goal) => `Training ${TRAINING_LABEL[goal.kind]} is at ${goal.progress}/${goal.needed}.`));
+    const next = tameSessionDC(t);
+    if (next !== dc) details.push(`Next session DC ${next}.`);
+  }
+  log(d, `${who} train${rolls.length > 1 ? '' : 's'} ${t.name}. ${rollTxt}${gain > 0 ? capped : ''}.${feedTxt} ${details.join(' ')}`, gain > 0 || completed.length ? 'good' : 'warn', { charIds: ids });
 });
 
 /** Starts training a tamed creature to accept a rider or follow commands. */
 export const startTraining = act((d, _ctx, id: string, kind: TameTraining) => {
   const t = d.taming?.find((x) => x.id === id);
-  if (!t || t.stage !== 'tamed' || t.trained.includes(kind)) return;
+  if (!t || t.stage !== 'tamed' || t.trained.includes(kind) || t.training?.some((goal) => goal.kind === kind)) return;
   const tamer = charById(d, t.tamerId);
   if (kind === 'mount' && tamer && !bigEnoughToRide(t.size, tamer.size)) return void log(d, `A ${t.size} ${t.creature} is too small to carry ${tamer.name} (2024 PHB: a mount must be at least one size larger than its rider). Someone smaller could ride it.`, 'warn');
-  t.training = { kind, progress: 0, needed: trainingNeeded(t.cr, t.int) };
-  log(d, `${tamer?.name ?? 'Its tamer'} begins training ${t.name} ${TRAINING_LABEL[kind]}: about ${t.training.needed} good sessions, an hour a day (table rule).${kind === 'mount' ? " It must also have the right shape to carry a rider: DM's call." : ''}`);
+  const needed = trainingNeeded(t.cr, t.int);
+  (t.training ??= []).push({ kind, progress: 0, needed });
+  log(d, `${tamer?.name ?? 'Its tamer'} begins training ${t.name} ${TRAINING_LABEL[kind]}: about ${needed} good sessions, an hour a day (table rule).${t.training.length > 1 ? ' Both goals share the daily session.' : ''}${kind === 'mount' ? " It must also have the right shape to carry a rider: DM's call." : ''}`);
 });
 
 /** Lets the creature go, or stops tracking it once it is tamed and trained. */

@@ -122,7 +122,11 @@ function migrate(raw: unknown): State | null {
     const companion = s.characters.find((entry) => entry.id === target.mountId);
     if (companion?.tamed) companion.tamed.cr ??= target.cr;
     if (target.stage !== 'tamed') target.needed = trustNeeded(target.cr, target.int, target.raised);
-    if (target.training) target.training.needed = trainingNeeded(target.cr, target.int);
+    if (target.training) {
+      // Older saves recorded one goal as an object.
+      if (!Array.isArray(target.training)) target.training = [target.training];
+      for (const goal of target.training) goal.needed = trainingNeeded(target.cr, target.int);
+    }
   }
   initializeNpcLoyalty(s);
   ensureWeather(s, ctx);
