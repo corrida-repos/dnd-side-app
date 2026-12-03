@@ -13,7 +13,7 @@ export interface HandoffParticipant {
   kind: 'character' | 'sidekick' | 'mount' | 'hireling' | 'creature';
   name: string;
   ddbId?: number;
-  creature?: { name: string; source?: string };
+  creature?: { name: string; source?: string; cr?: string };
   hp?: number;
   maxHp?: number;
   tempHp?: number;

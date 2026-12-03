@@ -1,3 +1,4 @@
+import { SIDEKICK_MAX_CR } from './sidekicks';
 import type { Size } from '../state/types';
 import { SIZES } from './survival';
 
@@ -40,19 +41,16 @@ export function canTame(type: string, int: number): { ok: true } | { ok: false; 
 
 /** Parses a Challenge Rating as written ("1/4", "2") to a number. */
 export function crValue(cr: string): number {
-  const t = cr.trim();
-  if (t.includes('/')) {
-    const [a, b] = t.split('/').map(Number);
-    return b ? a / b : 0;
-  }
-  const n = Number(t);
-  return Number.isFinite(n) ? n : 0;
+  const value = cr.trim();
+  if (!/^\d+(?:\.\d+|\/\d+)?$/.test(value)) return NaN;
+  const [numerator, denominator = 1] = value.split('/').map(Number);
+  return denominator > 0 ? numerator / denominator : NaN;
 }
 
 /** Table rule: tougher creatures resist a stranger's hand. Added to the Influence DC. */
 export function crDCBonus(cr: string): number {
   const v = crValue(cr);
-  return v >= 5 ? 5 : v >= 2 ? 2 : 0;
+  return v >= 5 ? 10 : v >= 2 ? 7 : v > SIDEKICK_MAX_CR ? 5 : 0;
 }
 
 /** The DC for every taming and training check with this creature. */
@@ -66,7 +64,7 @@ export const TAME_MIN_DC = 10;
  * down to DC 10, so each good day makes the next one easier.
  */
 export function currentDC(int: number, cr: string, trust: number, progress = 0): number {
-  return Math.max(TAME_MIN_DC, tameDC(int, cr) - Math.max(0, trust) - Math.max(0, progress));
+  return Math.max(TAME_MIN_DC + (crValue(cr) > SIDEKICK_MAX_CR ? 5 : 0), tameDC(int, cr) - Math.max(0, trust) - Math.max(0, progress));
 }
 
 /** Table rule: however many people work with it, it can't learn more than this in a day. */
@@ -87,7 +85,7 @@ export function dayOutcome(results: SessionResult[]): { gain: number; bad: boole
 /** Table rule: successful daily sessions needed to tame, by Challenge Rating; clever creatures (Int 4+) need 2 more. */
 export function trustNeeded(cr: string, int: number, raised = false): number {
   const v = crValue(cr);
-  const base = (v <= 0.25 ? 3 : v <= 1 ? 5 : v <= 3 ? 7 : v <= 5 ? 10 : 14) + (int >= 4 ? 2 : 0);
+  const base = (v <= 0.25 ? 3 : v <= 1 ? 5 : v <= 3 ? 7 : v <= 5 ? 10 : 14) + (int >= 4 ? 2 : 0) + (v > SIDEKICK_MAX_CR ? 3 : 0);
   return raised ? Math.ceil(base / 2) : base;
 }
 
@@ -95,7 +93,6 @@ export function trustNeeded(cr: string, int: number, raised = false): number {
 export const trainingNeeded = (cr: string, int: number): number => Math.ceil(trustNeeded(cr, int) / 2);
 
 /** Tasha's Cauldron: a sidekick's stat block must be CR 1/2 or lower. */
-export const SIDEKICK_MAX_CR = 0.5;
 export const canBeSidekick = (cr: string): boolean => crValue(cr) <= SIDEKICK_MAX_CR;
 
 /** Table rule: three failed sessions in a row and it slips away. */
@@ -269,7 +266,7 @@ export const TRAINING_LABEL: Record<TameTraining, string> = {
 /** How a tamed creature behaves, for the screen. */
 export const TAMED_RULES = [
   'Tamed: it is Friendly to the tamer and the party, travels with you, and eats and drinks like any mount.',
-  'Untrained, it acts on its own turn in combat and follows its nature: it defends the tamer, and flees when badly hurt (table rule).',
+  'Only creatures of CR ½ or lower can be counted on to fight for the party. An untrained creature acts independently and may flee when hurt (table rule).',
   'It can be ridden only as an independent mount (2024 PHB) until it is trained to accept a rider; then it can be a controlled mount.',
-  'Trained to follow simple commands (come, stay, guard, attack, fetch), it obeys the tamer without a check (table rule); anyone else needs a Wisdom (Animal Handling) check.',
+  'Trained to follow simple commands (come, stay, fetch, and guard or attack if eligible), it obeys the tamer without a check (table rule); anyone else needs a Wisdom (Animal Handling) check.',
 ];

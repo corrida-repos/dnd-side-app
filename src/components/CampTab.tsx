@@ -929,6 +929,7 @@ function TameCard() {
             )}
             {t.stage === 'bonding' && att === 'friendly' && <Pill tone="good">Friendly</Pill>}
             {t.stage === 'tamed' && <Pill tone="good">tamed</Pill>}
+            {!canBeSidekick(t.cr) && <Pill tone="muted">Companion or mount only · CR {t.cr}</Pill>}
             {t.trained.map((k) => (
               <Pill key={k} tone="good">
                 trained {TRAINING_LABEL[k]}
@@ -1050,7 +1051,7 @@ function TameCard() {
                     {chk.notes.length ? ` (${chk.notes.join('; ')})` : ''}.{' '}
                   </>
                 )}
-                About <b>{trustNeeded(cr.cr, int)}</b> good days to tame ({trustNeeded(cr.cr, int, true)} if raised from young), then {trainingNeeded(cr.cr, int)} more for each kind of training.
+                About <b>{trustNeeded(cr.cr, int)}</b> good days to tame ({trustNeeded(cr.cr, int, true)} if raised from young), then {trainingNeeded(cr.cr, int)} more for each kind of training. Creatures above CR ½ need more trust and harder checks, and can learn noncombat commands.
                 {movement !== 'land' ? ` As a ${movement === 'fly' ? 'flying' : 'swimming'} mount it needs an Exotic Saddle.` : ''}
                 {canBeSidekick(cr.cr) ? " Once tamed it can be a Tasha's sidekick." : ''} Charm spells that work on it: {charmSpellsFor(creature, tamer ? E.tamerFacts(tamer) : { feats: [], level: 1 }).join('; ')}.
               </>
@@ -1067,20 +1068,18 @@ function TameCard() {
         </>
       )}
       <Rule>
-        No D&amp;D book has taming rules, so this is a table rule built on the 2024 PHB. <b>Approach:</b> the Influence action, Wisdom (Animal Handling) to gently coax a Beast or Monstrosity, DC 15 or its Intelligence, whichever is higher (+2 at CR 2–4, +5 at CR 5+, table
-        rule). An Unwilling creature refuses without a check; a Hostile one gives Disadvantage and a Friendly one Advantage; Charmed gives Advantage; with Speak with Animals any Influence skill works on a Beast. A failure means waiting 24 hours before trying the same way (all 2024
+        This taming procedure adapts the 2024 PHB Influence action. <b>Approach:</b> the Influence action, Wisdom (Animal Handling) to gently coax a Beast or Monstrosity, DC 15 or its Intelligence, whichever is higher (+5 above CR ½, +7 from CR 2, or +10 from CR 5). An Unwilling creature refuses without a check; a Hostile one gives Disadvantage and a Friendly one Advantage; Charmed gives Advantage; with Speak with Animals any Influence skill works on a Beast. A failure means waiting 24 hours before trying the same way (all 2024
         PHB). Food gives Advantage; a hurt, cornered or hunted creature gives Disadvantage; fail by 5 or more and it attacks or flees for good (table rules). Only Intelligence {TAME_MAX_INT} or lower.
       </Rule>
       <Rule>
-        <b>Bonding:</b> one hour a day, the same check, feeding it a day's food from the camp stores (raw meat first). Success +1 trust, a natural 20 +2, failing by 5 or more −1. Each trust point lowers the DC by 1 (never below {TAME_MIN_DC}), and halfway there it counts as Friendly (Advantage). Others can work with it in the same hour: each rolls (the tamer's own spells and helper don't carry over), the results add up to at most +{TRUST_PER_DAY_MAX} a day, and a day is bad only if nobody succeeds. Each day skipped costs 1 trust, and after {TAME_MAX_FAILS} bad
-        days in a row it slips away. At full trust (3 days for CR ¼ or lower, 5 to CR 1, 7 to CR 3, 10 to CR 5, 14 above; +2 for Intelligence 4–5; half if raised from young) it joins the party as a mount. A Beast kept {STABLE_DAYS} days in a Bastion Stable gives Advantage (2024 DMG).
+        <b>Bonding:</b> one hour a day, the same check, feeding it a day's food from the camp stores (raw meat first). Success +1 trust, a natural 20 +2, failing by 5 or more −1. Each trust point lowers the DC by 1 (minimum DC {TAME_MIN_DC}, or {TAME_MIN_DC + 5} above CR ½), and halfway there it counts as Friendly (Advantage). Others can work with it in the same hour: each rolls (the tamer's own spells and helper don't carry over), the results add up to at most +{TRUST_PER_DAY_MAX} a day, and a day is bad only if nobody succeeds. Each day skipped costs 1 trust, and after {TAME_MAX_FAILS} bad
+        days in a row it slips away. At full trust (3 days for CR ¼ or lower, 5 to CR 1, 7 to CR 3, 10 to CR 5, 14 above; add 3 above CR ½ and 2 for Intelligence 4–5; halve the total if raised from young) it joins the party as a mount. A Beast kept {STABLE_DAYS} days in a Bastion Stable gives Advantage (2024 DMG).
       </Rule>
       <Rule>
         {TAMED_RULES.map((r) => (
           <span key={r}>{r} </span>
         ))}
-        Training takes half the taming time again, starting from the tamed creature's low DC and dropping 1 per session learned; bad days never undo taming, but {TAME_MAX_FAILS} in a row lose a session of training. Optional rule (Tasha's Cauldron): a tamed creature of CR ½ or lower can join as a sidekick with the Warrior or Expert class at the party's
-        average level.
+        Training takes half the taming time again, starting from the tamed creature's low DC and dropping 1 per session learned; bad days never undo taming, but {TAME_MAX_FAILS} in a row lose a session of training. Optional rule (Tasha's Cauldron): a tamed creature of CR ½ or lower can join as a sidekick at the party’s average level. Expert also requires a spoken language.
       </Rule>
       <WaysAround topic={'taming'} />
     </Card>

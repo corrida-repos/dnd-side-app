@@ -2,7 +2,7 @@ import { useUnits } from './Measurements';
 import { useState } from 'react';
 import { DISPOSITIONS, FIGHT_OR_FLIGHT_DC, fightOrFlightText, openingPositionText, parseTacticalResult, type Disposition, type TacticalEncounter, type TacticalResult } from '../rules/butler';
 import { dispatch, edit, useGame } from '../state/store';
-import { absNow, applyTacticalResult, decideFightOrFlight, dismissTacticalEncounter, selectTacticalEncounter, setInfluencedEncounterAlly, tacticalResultProblem } from '../state/engine';
+import { absNow, applyTacticalResult, decideFightOrFlight, dismissTacticalEncounter, encounterAllyProblem, selectTacticalEncounter, setInfluencedEncounterAlly, tacticalResultProblem } from '../state/engine';
 import { formatClock, formatDate } from '../rules/calendar';
 import { Card, Select, Toggle } from './common';
 import { butlerParticipantExclusions, queueButlerEncounter, setButlerParticipantSelection } from './butlerTransfer';
@@ -79,10 +79,10 @@ export function ButlerHandoff() {
                 setSelection({ id: encounter.id, excluded: next });
               }} />
             {p.openingPosition && <span className="small">{openingPositionText(p.openingPosition)}</span>}
-            {p.side === 'encounter' && <Toggle checked={!!p.influencedAlly} label={`${p.name} agreed to fight alongside the party`}
+            {p.side === 'encounter' && (p.influencedAlly || !encounterAllyProblem(s, encounter.id, p)) && <Toggle checked={!!p.influencedAlly} label={`${p.name} agreed to fight alongside the party`}
               onChange={(allied) => dispatch((d, c) => setInfluencedEncounterAlly(d, c, encounter.id, p.id, allied))} />}
           </div>)}
-          <p className="small muted">Mark an NPC who agreed to help in this encounter. Use Town &amp; Money to track Loyalty for NPCs who join the party.</p>
+          <p className="small muted">Mark a creature of CR ½ or lower that agreed to fight in this encounter. Use Town &amp; Money to track Loyalty for NPCs who join the party.</p>
         </details>
         {!!s.tacticalRemainingMinutes && <p className="small">Paused with {s.tacticalRemainingMinutes} minutes left. Choose how to continue after the encounter.</p>}
         {encounter.at !== absNow(s) && <p className="small">The campaign clock has moved. Record this encounter’s outcome manually.</p>}

@@ -9,7 +9,7 @@ import { tacticalFromHandoff, type EncounterHandoff, type EncounterSurprise, typ
 import { BRELAND, BRELAND_ROUTES, nextDeparture, type BrelishLocality } from '../rules/eberron';
 import { audibleDistance, LOCK_DC, LOCK_MINUTES, monsterBehavior, NOISE, UNDERWATER_DISTANCE, type LockDetails, type Noise } from '../rules/exploration';
 import { rollBastionTreasure, rollTreasure, type TreasureItem, type TreasureRequest, type TreasureRoll } from '../rules/treasure';
-import { fightOrFlightText, type Disposition, type FightOrFlight, openingPositionText, type OpeningPosition, type TacticalCondition, type TacticalResult, type TacticalVitals } from '../rules/butler';
+import { fightOrFlightText, type Disposition, type FightOrFlight, openingPositionText, type OpeningPosition, type TacticalCondition, type TacticalEncounter, type TacticalResult, type TacticalVitals } from '../rules/butler';
 import type { CampaignDeadline, CampaignSetting, LadderPos, TameTarget, ActiveEffect, Activity, AdventureState, CharacterSpell, InventoryItem, LogEntry, NpcLoyalty, NpcWagePayment, Ritual, Stash, VehicleDetails, Bastion, Business, Character, FacilityWork, Obstacle, Rival, Debt, Mark, Faction, ExhaustionCause, Facility, JourneyStage, MagicItem, Pace, PendingSave, Project, Recruit, SaveKind, Size, State, Tone } from './types';
 import { BASIC_BUILD, BASTION_TURN_DAYS, defaultSize, ENLARGE, rollBastionEvent, SIZE_LABEL, SPECIAL_FACILITIES, type FacilitySize } from '../rules/bastion';
 import { d20, die, combineModes, rollDice, rollExpr, signed, type Rng, type RollMode } from '../rules/dice';
@@ -44,11 +44,11 @@ import { businessValue, AWAY_PROGRESS, BUILD_SPELLS, BUSINESS_DEBT_PENALTY, BUSI
 import { HAZARDS, type GiftType, type HazardId } from '../rules/hazards';
 import { ARCANA_DC, STUDY_MINUTES, type StudyMethod } from '../rules/identify';
 import { FEED_LB_PER_DAY, MOUNT_CAPACITY, carryingCapacity, COINS_PER_LB, estimateWeight, loadLevel, parseInventory, RATION_WEIGHT, type LoadLevel } from '../rules/encumbrance';
-import { bigEnoughToRide, canBeSidekick, canTame, currentDC, dayOutcome, missedDays, NO_AIDS, resultGain, sessionAttitude, sessionResult, tameCheck, tameDC, TRUST_PER_DAY_MAX, TAME_MAX_FAILS, TAME_RETRY_MINUTES, TAME_SESSION_MINUTES, trainingNeeded, TRAINING_LABEL, trustCue, trustNeeded, type TameAids, type TamerFacts, type TameTraining } from '../rules/taming';
+import { bigEnoughToRide, canBeSidekick, canTame, crValue, currentDC, dayOutcome, missedDays, NO_AIDS, resultGain, sessionAttitude, sessionResult, tameCheck, tameDC, TRUST_PER_DAY_MAX, TAME_MAX_FAILS, TAME_RETRY_MINUTES, TAME_SESSION_MINUTES, trainingNeeded, TRAINING_LABEL, trustCue, trustNeeded, type TameAids, type TamerFacts, type TameTraining } from '../rules/taming';
 import { BUTCHER_DC, BUTCHER_MINUTES, isEdible, MEAT_LB, STRANGE_TYPES, yieldsHide, type Creature } from '../rules/hunting';
 import { CURE_DC, CURE_LB_PER_RATION, CURE_MAX_LB, CURE_MINUTES, curedRations, FEAST_FEAR_RELIEF, FEAST_STRESS_RELIEF, feastTempHp, HEARTY_SAVES, isFeast, MEAL_BUFF_MINUTES, MEAL_STRESS_RELIEF, tastyTempHp, WARM_SAVES } from '../rules/cooking';
 import { TALKS_TO_BEASTS, ATTITUDE_LABEL, HELPED_TRUST, hasAdvantage, RECRUIT_MAX_FAILS, RECRUIT_SESSION_MINUTES, recruitCue, recruitDC, sessionTrust, TRUST_NEEDED, type RecruitAids, type RecruitAttitude } from '../rules/recruiting';
-import { ANIMAL_NOTE, isAnimal, featuresAt, hpForLevel, HIT_DIE_BY_SIZE, NEEDS_LANGUAGE, SIDEKICK_CLASS_LABEL, SIDEKICK_MAX_CR, sidekickLevelFor, sidekickResources, type SidekickClass, type SidekickRole } from '../rules/sidekicks';
+import { ANIMAL_NOTE, isAnimal, featuresAt, hpForLevel, HIT_DIE_BY_SIZE, NEEDS_LANGUAGE, SIDEKICK_CLASS_LABEL, sidekickLevelFor, sidekickResources, type SidekickClass, type SidekickRole } from '../rules/sidekicks';
 import { PORTER_LB, SAILOR_BONUS, SAILOR_MAX, CATCH_UP_WARMS_EVERY_DAYS, LABORER_FUEL_DICE, RECUPERATE_EXHAUSTION, RECUPERATE_STRESS, BOOK_GP, BOOK_PAGES, COPY_MAP_DC, COPY_MAP_MINUTES, PERFORM_MINUTES, performTake, RESEARCH_IDENTIFY_AT, RESEARCH_LEAD_AT, ROUTE_MAP_GP, AMMO_SEARCH_DC, ammoRecovered, CAROUSING_STRESS_PER_WEEK, DIG_FIND_ON, FINE_FUR, FINE_FUR_ODDS, FORECAST_MARGIN, forageBonusDice, HIDE_GP, isExceptional, KEPT_GEAR_MINUTES, KEPT_GEAR_NOTE, poisonYield, REINFORCE_MARGIN, rollFind, SERVICE_FEAR_PER_WEEK, SERVICE_STRESS_PER_WEEK, SMALL_PELT, trophyFor, WATCH_CATCH_DC, WATCH_CATCH_DICE, type Chore } from '../rules/chorePayoffs';
 import { addCoins, COIN_GP, coinCount, coinsFor, emptyPurse, exchange, fmtPurse, purseValue, spend, type Denom, type Purse } from '../rules/coins';
 import { canTravelAboard, detectContainer, transportMode, TRANSPORT_STATUSES } from '../rules/containers';
@@ -1163,7 +1163,7 @@ const crNum = (cr: string): number => {
 
 /** Why a creature can't take this sidekick class, or null if it can. */
 export function sidekickBlocked(cr: string, cls: SidekickClass, speaks: boolean): string | null {
-  if (!(crNum(cr) <= SIDEKICK_MAX_CR)) return `a sidekick's stat block must be CR 1/2 or lower (this is CR ${cr})`;
+  if (!canBeSidekick(cr)) return `a sidekick's stat block must be CR 1/2 or lower (this is CR ${cr})`;
   if (NEEDS_LANGUAGE[cls] && !speaks) return `the ${SIDEKICK_CLASS_LABEL[cls]} class needs a creature that speaks a language`;
   return null;
 }
@@ -1215,7 +1215,7 @@ export type RecruitOpts = Omit<Recruit, 'id' | 'trust' | 'needed' | 'fails' | 'l
 /** Starts winning over someone met along the way (CR 1/2 or lower). A contact who already likes the party starts Friendly with trust equal to their bond. */
 export const startRecruit = act((d, _ctx, o: RecruitOpts) => {
   if (!d.settings.sidekicks) return void log(d, 'Sidekicks are switched off in Settings.', 'warn');
-  if (!(crNum(o.cr) <= SIDEKICK_MAX_CR)) return void log(d, `${o.name || o.creature} is too formidable to become a sidekick (CR ${o.cr}; Tasha's needs CR 1/2 or lower).`, 'warn');
+  if (!canBeSidekick(o.cr)) return void log(d, `${o.name || o.creature} is too formidable to become a sidekick (CR ${o.cr}; Tasha's needs CR 1/2 or lower).`, 'warn');
   if ((isAnimal(o.type) || !o.speaks) && !o.animal) return void log(d, `${o.name || o.creature} can't be talked round: ${ANIMAL_NOTE}.`, 'warn');
   if (o.animal && o.cls !== 'warrior') return void log(d, `${o.name || o.creature} has no language of its own, so it can only become a Warrior sidekick (Tasha's).`, 'warn');
   const k = o.contactId ? (d.contacts ?? []).find((x) => x.id === o.contactId) : undefined;
@@ -1317,9 +1317,10 @@ export const dropRecruit = act((d, _ctx, id: string) => {
 export const makeSidekick = act((d, ctx, charId: string, cls: SidekickClass, role: SidekickRole | null, cr: string, speaks: boolean) => {
   const c = charById(d, charId);
   if (!c || c.sidekick || !d.settings.sidekicks) return;
-  const why = sidekickBlocked(cr, cls, speaks);
+  const actualCr = c.tamed ? tamedCreatureCr(d, c) : cr;
+  const why = actualCr ? sidekickBlocked(actualCr, cls, speaks) : "its tamed creature’s challenge rating is unknown";
   if (why) return void log(d, `${c.name} can't become a sidekick: ${why}.`, 'warn');
-  c.sidekick = { cls, role, creature: c.species || c.name, cr, wageGp: 0, payerId: 'party', since: absNow(d) };
+  c.sidekick = { cls, role, creature: c.species || c.name, cr: actualCr!, wageGp: 0, payerId: 'party', since: absNow(d) };
   c.level = 0;
   c.hitDie = HIT_DIE_BY_SIZE[c.size];
   c.subclass = `${SIDEKICK_CLASS_LABEL[cls]} sidekick${role ? ` (${role})` : ''}`;
@@ -9018,11 +9019,32 @@ function surpriseCheck(s: State, ctx: Ctx, cr: string, hostile: boolean, activit
   };
 }
 
+function creatureCatalogCr(s: State, name: string, source?: string): string | undefined {
+  const matches = [...s.bestiary, ...SRD_POOL, ...Object.values(BOOK_POOL).flat()].filter((entry) =>
+    entry.name.toLowerCase() === name.toLowerCase() && (!source || entry.source === source));
+  const ratings = matches.flatMap((entry) => entry.cr == null ? [] : [entry.cr]);
+  const first = ratings[0];
+  return first && ratings.every((rating) => crValue(rating) === crValue(first)) ? first : undefined;
+}
+
+function tamedCreatureCr(s: State, c: Character): string | undefined {
+  return c.tamed?.cr ?? s.taming?.find((entry) => entry.mountId === c.id)?.cr ?? creatureCatalogCr(s, c.species || c.name);
+}
+
+export function encounterAllyProblem(s: State, encounterId: string, participant: TacticalEncounter['participants'][number]): string | undefined {
+  const creature = s.encounterHandoffs?.find((entry) => entry.encounterId === encounterId)
+    ?.participants.find((entry) => entry.id === participant.id)?.creature;
+  const name = creature?.name ?? participant.creatureName ?? participant.name;
+  const cr = creature?.cr ?? creatureCatalogCr(s, name, creature?.source ?? participant.source);
+  if (!cr || !Number.isFinite(crValue(cr))) return 'The creature needs a verified CR of ½ or lower to fight alongside the party.';
+  if (!canBeSidekick(cr)) return `CR ${cr} exceeds the CR ½ limit for fighting alongside the party.`;
+}
+
 function captureEncounter(s: State, result: EncounterResult, creature: EncounterCreature, activity: CheckConditions['activity'], watchers: Character[], surprise: EncounterSurprise, checkDetail?: string, openingPosition?: OpeningPosition): EncounterHandoff {
   const encounterId = uid();
   const campaignId = s.campaignId ??= uid();
   const watchIds = new Set(watchers.map((w) => w.id));
-  const party: HandoffParticipant[] = s.characters.filter((c) => alive(c) && mountWithParty(c)).map((c) => ({
+  const party: HandoffParticipant[] = s.characters.filter((c) => alive(c) && mountWithParty(c) && (!c.tamed || canBeSidekick(tamedCreatureCr(s, c) ?? ''))).map((c) => ({
     id: c.id, side: 'party', kind: c.sidekick ? 'sidekick' : c.kind === 'mount' ? 'mount' : 'character',
     name: c.name, ddbId: c.ddbId, hp: c.hp, maxHp: c.maxHp, tempHp: c.tempHp, exhaustion: c.exhaustion,
     dying: c.dying, stable: c.stable, surprised: surprise.partySurprised, roadNetRestrained: surprise.roadNetRestrainedId === c.id || undefined, vitals: tacticalVitals(s, c),
@@ -9039,7 +9061,7 @@ function captureEncounter(s: State, result: EncounterResult, creature: Encounter
   const group = (entry: EncounterCreature, count: number, key: string): HandoffParticipant[] => Array.from({ length: count }, (_, n) => ({
     id: `${encounterId}:${key}:${n + 1}`, side: 'encounter', kind: 'creature',
     name: count > 1 ? `${entry.name} ${n + 1}` : entry.name,
-    creature: { name: entry.name, source: entry.source }, surprised: false,
+    creature: { name: entry.name, source: entry.source, cr: entry.cr }, surprised: false,
   }));
   const opponents = group(creature, result.count ?? 1, 'main');
   if (result.row.followers) opponents.push(...group(result.row.followers.creature, result.followerCount ?? 0, 'follower'));
@@ -9116,6 +9138,8 @@ export const setInfluencedEncounterAlly = act((d, _ctx, encounterId: string, par
   if (encounter?.id !== encounterId) return;
   const participant = encounter.participants.find((p) => p.id === participantId && p.side === 'encounter');
   if (!participant || !!participant.influencedAlly === allied) return;
+  const problem = allied ? encounterAllyProblem(d, encounterId, participant) : undefined;
+  if (problem) return void log(d, `${participant.name}: ${problem}`, 'warn');
   participant.influencedAlly = allied;
   const saved = d.encounterHandoffs?.find((entry) => entry.encounterId === encounterId)
     ?.participants.find((p) => p.id === participantId);
@@ -9724,7 +9748,7 @@ function tamedMount(d: State, t: TameTarget): Character {
     conScore: 12,
     swimSpeed: t.movement === 'swim',
     carryCapacity: null,
-    tamed: { tamerId: t.tamerId, trained: [] },
+    tamed: { cr: t.cr, tamerId: t.tamerId, trained: [] },
   });
   d.characters.push(m);
   return m;
@@ -9796,7 +9820,7 @@ export const tameSession = act((d, ctx, id: string, a: Omit<TameAids, 'attitude'
       const m = tamedMount(d, t);
       t.mountId = m.id;
       const sidekick = canBeSidekick(t.cr) ? ` Optional rule (Tasha's Cauldron): at CR ${t.cr} it can join as a sidekick with the Warrior or Expert class, at the party's average level.` : '';
-      return void log(d, `${who} work${rolls.length > 1 ? '' : 's'} with ${t.name}. ${rollTxt}.${feedTxt} ${trustCue(t.creature, t.trust, t.needed)} ${t.name} is tamed and joins the party: it needs food and water every day like any mount. Untrained, it acts on its own in a fight and can only be ridden as an independent mount.${sidekick}`, 'good', { charIds: ids });
+      return void log(d, `${who} work${rolls.length > 1 ? '' : 's'} with ${t.name}. ${rollTxt}.${feedTxt} ${trustCue(t.creature, t.trust, t.needed)} ${t.name} is tamed and joins the party: it needs food and water every day like any mount. An eligible rider can use it as an independent mount.${canBeSidekick(t.cr) ? " In a fight it acts independently until trained." : " Above CR ½, it stays a companion or mount and is left out of the party’s combat handoff."}${sidekick}`, 'good', { charIds: ids });
     }
     const next = currentDC(t.int, t.cr, t.trust);
     const dcTxt = next !== dc ? ` Trust ${gain > 0 ? '+' : ''}${gain}${capped}: the next session is DC ${next} (it started at ${startDC}).` : gain ? ` Trust ${gain > 0 ? '+' : ''}${gain}${capped}.` : '';
@@ -9815,11 +9839,11 @@ export const tameSession = act((d, ctx, id: string, a: Omit<TameAids, 'attitude'
     t.trained = [...new Set([...t.trained, tr.kind])];
     delete t.training;
     const m = t.mountId ? charById(d, t.mountId) : undefined;
-    if (m) m.tamed = { tamerId: t.tamerId, trained: [...t.trained] };
+    if (m) m.tamed = { cr: t.cr, tamerId: t.tamerId, trained: [...t.trained] };
     const what =
       tr.kind === 'mount'
         ? `${t.name} now accepts a rider and can be a controlled mount (2024 PHB).${t.movement !== 'land' ? ' A flying or swimming mount needs an Exotic Saddle.' : ''}`
-        : `${t.name} now follows simple commands from ${tamer.name}: come, stay, guard, attack, fetch (table rule).`;
+        : `${t.name} now follows simple commands from ${tamer.name}: come, stay, fetch${canBeSidekick(t.cr) ? ', guard and attack' : ''} (table rule).`;
     return void log(d, `${who} train${rolls.length > 1 ? '' : 's'} ${t.name}. ${rollTxt}.${feedTxt} ${what}`, 'good', { charIds: ids });
   }
   const next = currentDC(t.int, t.cr, t.trust, tr.progress);
@@ -9840,6 +9864,8 @@ export const startTraining = act((d, _ctx, id: string, kind: TameTraining) => {
 export const releaseTame = act((d, _ctx, id: string) => {
   const t = d.taming?.find((x) => x.id === id);
   if (!t) return;
+  const companion = t.mountId ? charById(d, t.mountId) : undefined;
+  if (companion?.tamed) companion.tamed.cr ??= t.cr;
   d.taming = d.taming!.filter((x) => x !== t);
   if (t.stage !== 'tamed') log(d, `The party leaves the ${t.creature} to the wild.`);
 });

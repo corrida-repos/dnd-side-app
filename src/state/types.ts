@@ -450,7 +450,7 @@ export interface Character {
   /** Mounts: the saddle it wears (2024 PHB Tack). */
   saddle?: 'none' | 'riding' | 'military' | 'exotic';
   /** A creature the party tamed from the wild (table rule), and what it has been trained to do. */
-  tamed?: { tamerId: string; trained: ('mount' | 'commands')[] };
+  tamed?: { cr?: string; tamerId: string; trained: ('mount' | 'commands')[] };
   /** −4 to D20 Tests after Raise Dead or Resurrection, easing by 1 each Long Rest. */
   revivalPenalty?: number;
   /** Remove Curse was cast: attunement to cursed items can be ended. */

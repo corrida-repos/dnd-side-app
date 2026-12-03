@@ -372,3 +372,17 @@ describe('wilderness encounter openings and dungeon loot', () => {
     expect(E.rollDungeonHoard(current, LOW, id, request).encounterHandoffs![0].dungeonHoard).toEqual({ claimed: true });
   });
 });
+
+it('limits combat Influence to verified CR ½ or lower', () => {
+  const s = E.rollRandomEncounter(fresh(), LOW, 'camp');
+  const encounter = s.tacticalEncounter!;
+  const npc = encounter.participants.find((p) => p.side === 'encounter')!;
+  const creature = s.encounterHandoffs![0].participants.find((p) => p.id === npc.id)!.creature!;
+  creature.cr = '1';
+  const refused = E.setInfluencedEncounterAlly(s, LOW, encounter.id, npc.id, true);
+  expect(refused.tacticalEncounter?.participants.find((p) => p.id === npc.id)?.influencedAlly).toBeUndefined();
+  expect(refused.log[0].text).toContain('exceeds the CR ½ limit');
+  creature.cr = '1/2';
+  expect(E.setInfluencedEncounterAlly(s, LOW, encounter.id, npc.id, true)
+    .tacticalEncounter?.participants.find((p) => p.id === npc.id)?.influencedAlly).toBe(true);
+});
