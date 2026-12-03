@@ -1,3 +1,4 @@
+import type { BastionBusinessSite } from '../rules/bastionBusiness';
 import type { RivalScope, RivalMove } from '../rules/rivals';
 import type { Dungeon } from '../rules/dungeonGenerator';
 import type { Franchise } from '../rules/franchise';
@@ -801,6 +802,11 @@ export interface Business {
   id: string;
   kind?: string;
   franchise?: Franchise;
+  facilitySite?: BastionBusinessSite;
+  size?: FacilitySize;
+  bastionMarginGp?: number;
+  /** Cash flow from linked Bastion orders, included in lifetime net. */
+  bastionTradeGp?: number;
   name: string;
   ownerId: string;
   /** Daily maintenance cost in GP. */

@@ -1,8 +1,9 @@
+import { businessScale, facilityBusinessDefaults } from '../rules/bastionBusiness';
 import { useState } from 'react';
 import { formatDate } from '../rules/calendar';
-import { FRANCHISE_RANKS, FRANCHISE_SITE_COSTS, franchiseBase, franchiseRank, suggestedFranchiseCost, type Franchise, type FranchiseRank } from '../rules/franchise';
+import { FRANCHISE_RANKS, FRANCHISE_SITE_COSTS, franchiseRank, suggestedFranchiseCost, type Franchise, type FranchiseRank } from '../rules/franchise';
 import { fmtGp } from '../rules/money';
-import { absNow, alive, charById, payFranchiseArrears, recordFranchiseWork, startFranchise } from '../state/engine';
+import { absNow, alive, bastionBusinessLocation, charById, operatingFranchiseBase, payFranchiseArrears, recordFranchiseWork, startFranchise } from '../state/engine';
 import { uid } from '../state/defaults';
 import { dispatch, edit, useGame } from '../state/store';
 import type { Business } from '../state/types';
@@ -17,7 +18,10 @@ export function FranchiseEnrollment({ business }: { business: Business }) {
   const s = useGame();
   const levels = s.characters.filter((c) => c.kind === 'pc' && !c.sidekick && !c.npcCompanion && alive(c)).map((c) => c.level);
   const [rank, setRank] = useState(String(franchiseRank(levels.reduce((sum, level) => sum + level, 0) / Math.max(1, levels.length))));
-  const [cost, setCost] = useState(suggestedFranchiseCost(business.kind ?? business.name, business.gpPerDay));
+  const facility = business.facilitySite && bastionBusinessLocation(s, business.facilitySite)?.facility;
+  const scale = businessScale(business.size ?? 'roomy');
+  const [cost, setCost] = useState(facility ? facilityBusinessDefaults(facility.name, facility.size).gpPerMonth
+    : Math.round(suggestedFranchiseCost(business.kind ?? business.name, business.gpPerDay / scale) * scale * 100) / 100);
   return (
     <details>
       <summary>Operate as a franchise</summary>
@@ -53,12 +57,13 @@ export function FranchisePanel({ business, franchise }: { business: Business; fr
   const owner = charById(s, business.ownerId);
   return (
     <>
-      <p className="small">Rank {franchise.rank} · {fmtGp(franchiseBase(franchise))} baseline after rank multiplier · {franchise.work.length} workdays this month. Closes after {formatDate(s.calendar, s.startYear, franchise.nextCloseDay - 1)}.</p>
+      <p className="small">Rank {franchise.rank} · {fmtGp(operatingFranchiseBase(s, business))} baseline after rank multiplier · {franchise.work.length} workdays this month. Closes after {formatDate(s.calendar, s.startYear, franchise.nextCloseDay - 1)}.</p>
       <div className="form-row">
         {workerId && <Select label="Worker" value={workerId} options={workers} onChange={setWorker} />}
         <button disabled={!workerId} onClick={() => dispatch((st, ctx) => recordFranchiseWork(st, ctx, business.id, workerId))}>Record today’s work</button>
       </div>
       <p className="small muted">Record a person’s day once they have spent it running the franchise. Each person can contribute once per day. Use days they spent on the franchise alone.</p>
+      {franchise.bastionTradeGp != null && <p className="small">{fmtGp(franchise.bastionTradeGp)} from Bastion orders already posted this month.</p>}
       {franchise.lastResult && <p className="small">Last close · {franchise.lastResult}</p>}
       {franchise.complication && <p className="small warn-text">{franchise.complication}</p>}
       {franchise.losingCustomers && <button className="small" onClick={() => update((f) => delete f.losingCustomers)}>Mark customer loss resolved</button>}
@@ -90,7 +95,7 @@ export function FranchisePanel({ business, franchise }: { business: Business; fr
           <Num label="Net cost adjustment this month" value={franchise.adjustment} onChange={(v) => update((f) => { f.adjustment = v; })} min={-1000} max={1000} suffix="%" />
         </div>
         {franchise.sites.map((site, i) => <div className="form-row" key={site.id}>
-          <Text label={i === 0 ? 'Headquarters' : 'Branch'} value={site.name} onChange={(name) => update((f) => { f.sites[i].name = name; })} />
+          <Text label={i === 0 ? 'Headquarters' : site.facilitySite ? 'Bastion branch' : 'Branch'} value={site.name} onChange={(name) => update((f) => { f.sites[i].name = name; })} />
           <Num label="Baseline" value={site.gp} onChange={(v) => update((f) => { f.sites[i].gp = v; })} min={0} step={0.01} suffix="GP/month" />
           {i > 0 && <button className="ghost small" onClick={() => update((f) => { f.sites = f.sites.filter((x) => x.id !== site.id); })}>Remove branch</button>}
         </div>)}

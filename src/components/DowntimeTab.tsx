@@ -1,4 +1,6 @@
-import { FranchiseEnrollment, FranchisePanel } from './FranchisePanel';
+import { BASIC_BUILD, type FacilitySize } from '../rules/bastion';
+import { BUSINESS_FOOTPRINTS, businessScale, facilityBusinessDefaults } from '../rules/bastionBusiness';
+import { BusinessOperations } from './BusinessOperations';
 import { MeasureInput, useUnits } from './Measurements';
 import { rulesMeasurement } from '../rules/units';
 import { useState } from 'react';
@@ -28,7 +30,7 @@ import {
 import { Card, Meter, Num, Select, Text, Toggle, Rule } from './common';
 import { MAGIC_ITEM_VALUE, fmtGp } from '../rules/money';
 import { SPELLBOOK_COPY, ACTIVITY_PRESETS } from '../rules/longterm';
-import { AWAY_PROGRESS, BUILDING_PRESETS, BUSINESS_DEBT_PENALTY, BUSINESS_MAX_DAYS, BUSINESS_PRESETS, businessValue } from '../rules/business';
+import { AWAY_PROGRESS, BUILDING_PRESETS, BUSINESS_PRESETS, businessValue } from '../rules/business';
 import { WaysAround } from './WaysAround';
 import { ABILITY_LABEL, BOOK, SKILLS, TOOLS, abilityScore, carriesTool, hasSkill, proficientWith, type AbilityKey } from '../rules/gear';
 import { isLowLife } from '../rules/lowLife';
@@ -630,8 +632,9 @@ function BusinessCard() {
   const [preset, setPreset] = useState(BUSINESS_PRESETS[0].name);
   const [name, setName] = useState('');
   const [owner, setOwner] = useState('');
-  const [cost, setCost] = useState(BUSINESS_PRESETS[0].gpPerDay);
-  const [days, setDays] = useState(7);
+  const [size, setSize] = useState<FacilitySize>('roomy');
+  const upkeepFor = (kind: string, footprint: FacilitySize) => Math.round(facilityBusinessDefaults(kind).gpPerDay * businessScale(footprint) * 100) / 100;
+  const [cost, setCost] = useState(upkeepFor(BUSINESS_PRESETS[0].name, 'roomy'));
   const [build, setBuild] = useState(false);
   const [building, setBuilding] = useState(BUILDING_PRESETS[1].name);
   const [buildGp, setBuildGp] = useState(BUILDING_PRESETS[1].gp);
@@ -641,12 +644,14 @@ function BusinessCard() {
     const bp = BUILDING_PRESETS.find((x) => x.name === v);
     setBuilding(v);
     if (!bp) return;
-    setBuildGp(bp.gp);
-    setBuildDays(bp.days);
+    const footprint = v === 'Market stall' ? 'cramped' : size;
+    setSize(footprint);
+    setBuildGp(bp.official || v === 'Market stall' ? bp.gp : Math.round(bp.gp * BASIC_BUILD[footprint].gp / BASIC_BUILD.roomy.gp));
+    setBuildDays(bp.official || v === 'Market stall' ? bp.days : Math.max(1, Math.round(bp.days * BASIC_BUILD[footprint].days / BASIC_BUILD.roomy.days)));
     const kind = BUSINESS_PRESETS.find((x) => x.name === bp.business);
     if (kind) {
       setPreset(kind.name);
-      setCost(kind.gpPerDay);
+      setCost(upkeepFor(kind.name, footprint));
     }
   };
   const bp = BUILDING_PRESETS.find((x) => x.name === building);
@@ -656,7 +661,6 @@ function BusinessCard() {
       {s.businesses.length === 0 && <p className="muted small">No businesses yet. Add one an adventurer owns, inherited or was given.</p>}
       <ul className="plain">
         {s.businesses.map((b) => {
-          const counted = Math.min(BUSINESS_MAX_DAYS, b.daysWorked);
           return (
             <li key={b.id} className="facility">
               <div className="armor-row">
@@ -677,35 +681,14 @@ function BusinessCard() {
               {!b.building && <div className="btn-row tight">
                 <Num label="Worth (for standing)" value={businessValue(b)} onChange={(v) => edit((d) => void (d.businesses.find((x) => x.id === b.id)!.valueGp = Math.max(0, Math.round(v))))} min={0} suffix="GP" width={6} />
               </div>}
-              {!b.building && b.franchise && <FranchisePanel business={b} franchise={b.franchise} />}
-              {!b.building && !b.franchise && <><p className="small">
-                {b.daysWorked} day(s) worked since the last roll{b.daysWorked > BUSINESS_MAX_DAYS ? ` (only ${BUSINESS_MAX_DAYS} count)` : ''}. Roll: d100 + {counted} + 20 (table rule)
-                {b.debts > 0 && <> − {b.debts * BUSINESS_DEBT_PENALTY} for {b.debts} unpaid debt(s) ({fmtGp(b.unpaidGp)})</>}.
-                {b.lastResult && <span className="muted"> Last: {b.lastResult}.</span>}
-              </p>
-              <div className="btn-row tight">
-                <Num value={days} onChange={(v) => setDays(Math.max(1, Math.round(v)))} min={1} suffix="days" width={3} />
-                <button className="small" onClick={() => dispatch((st, cx) => E.runBusiness(st, cx, b.id, days))}>
-                  Spend {days} downtime day{days > 1 ? 's' : ''} running it
-                </button>
-                <button className="primary small" disabled={b.daysWorked < 1} onClick={() => dispatch((st, cx) => E.settleBusiness(st, cx, b.id))}>
-                  Roll for the period
-                </button>
-                {b.unpaidGp > 0 && (
-                  <button className="small" onClick={() => dispatch((st, cx) => E.payBusinessDebts(st, cx, b.id))}>
-                    Pay debts ({fmtGp(b.unpaidGp)})
-                  </button>
-                )}
-              </div>
-              <FranchiseEnrollment business={b} />
-              </>}
+              {!b.building && <BusinessOperations business={b} />}
             </li>
           );
         })}
       </ul>
       <details className="add-facility">
         <summary>Add a business</summary>
-        <Toggle checked={build} onChange={setBuild} label="Build it from scratch (otherwise it's already owned: inherited, bought or a reward)" />
+        <Toggle checked={build} onChange={(v) => { setBuild(v); if (v) pickBuilding(building); }} label="Build it from scratch (otherwise it's already owned: inherited, bought or a reward)" />
         {build && (
           <>
             <div className="form-row">
@@ -725,20 +708,28 @@ function BusinessCard() {
             value={preset}
             onChange={(v) => {
               setPreset(v);
-              setCost(BUSINESS_PRESETS.find((x) => x.name === v)?.gpPerDay ?? cost);
+              setCost(upkeepFor(v, size));
             }}
             options={BUSINESS_PRESETS.map((x) => x.name)}
           />
           <Text label="Name" value={name} onChange={setName} placeholder={`e.g. The Gilded ${preset.split(',')[0]}`} />
           <Select label="Owner" value={ownerId} onChange={setOwner} options={owners.map((c) => ({ value: c.id, label: c.name }))} />
+          <Select<FacilitySize> label="Business scale" value={size} onChange={(v) => {
+            setSize(v);
+            setCost(upkeepFor(preset, v));
+            if (build && bp && !bp.official && bp.name !== 'Market stall') {
+              setBuildGp(Math.round(bp.gp * BASIC_BUILD[v].gp / BASIC_BUILD.roomy.gp));
+              setBuildDays(Math.max(1, Math.round(bp.days * BASIC_BUILD[v].days / BASIC_BUILD.roomy.days)));
+            }
+          }} options={BUSINESS_FOOTPRINTS} />
           <Num label="Upkeep" value={cost} onChange={(v) => setCost(Math.max(0, v))} min={0} step={0.5} suffix="GP/day" width={4} />
         </div>
-        <button className="small" disabled={!ownerId} onClick={() => dispatch((st, cx) => E.addBusiness(st, cx, name || (build ? building : preset), ownerId, cost, build ? { what: building, costGp: buildGp, days: buildDays, landGp } : undefined, build ? building : preset))}>
+        <button className="small" disabled={!ownerId} onClick={() => dispatch((st, cx) => E.addBusiness(st, cx, name || (build ? building : preset), ownerId, cost, build ? { what: building, costGp: buildGp, days: buildDays, landGp } : undefined, build ? building : preset, size))}>
           {build ? `Start building (${(buildGp + landGp).toLocaleString()} GP)` : 'Add business'}
         </button>
       </details>
       <Rule>
-        2014 DMG: each downtime day the owner spends running the business counts (at most 30). Then roll d100 + days on the Running a Business table: low rolls mean paying 1½×, full or half the maintenance for those days; middling rolls break even; high rolls add a profit of 1d6, 2d8 or 3d10 × 5 GP. Table rules: a well-run business adds +20 to the roll, and profits are multiplied by 2 for 11–20 days and by 3 for 21–30. An unpaid cost makes the business start to fail: −10 to later rolls for each debt until it&apos;s paid. Building one follows the DMG&apos;s Building a Stronghold rule: pay the cost up front, and work takes the listed days while the owner oversees it; each day away adds 3 days. The 2024 rules have no equivalent, so this can be switched off in Settings.
+        Business profits scale with workdays and the output of a comparable 2024 Bastion facility. The size of an enterprise scales upkeep and profit potential. Roll d100 plus up to 30 workdays using the adapted 2014 risk bands. Each unpaid debt applies a −10 penalty. Published construction prices and durations apply where available.
       </Rule>
       <Rule>Franchise businesses use the monthly performance and overhead rules from <a href="https://5e.tools/book.html#ai,1" target="_blank" rel="noreferrer">Acquisitions Incorporated</a>. Apply costs or discounts from other franchise activities as a net monthly percentage.</Rule>
       <WaysAround topic={'building'} />

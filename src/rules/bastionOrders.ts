@@ -213,6 +213,15 @@ export function facilityHirelings(name: string, size: FacilitySize): number {
   return typeof v === 'number' ? v : (v[size] ?? 1);
 }
 
+const GAMING_HALL_PAYOUT_BANDS = [[50, 1], [85, 2], [95, 4], [100, 10]] as const;
+export const GAMING_HALL_GP_PER_DIE = 10;
+export const gamingHallDice = (roll: number): number => GAMING_HALL_PAYOUT_BANDS.find(([ceiling]) => roll <= ceiling)?.[1] ?? 10;
+
+export const GAMING_HALL_WEEKLY_AVERAGE = GAMING_HALL_PAYOUT_BANDS.reduce((sum, [ceiling, dice], i) => {
+  const prior = i > 0 ? GAMING_HALL_PAYOUT_BANDS[i - 1][0] : 0;
+  return sum + (ceiling - prior) / 100 * dice * 3.5 * GAMING_HALL_GP_PER_DIE;
+}, 0);
+
 /** Profit when the Stable or Storehouse sells, by owner level. */
 export const stableMarkup = (level: number): number => (level >= 17 ? 1 : level >= 13 ? 0.5 : 0.2);
 export const storehouseMarkup = (level: number): number => (level >= 17 ? 1 : level >= 13 ? 0.5 : level >= 9 ? 0.2 : 0.1);

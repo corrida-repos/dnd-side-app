@@ -1,3 +1,4 @@
+import { FacilityBusiness } from './FacilityBusiness';
 import { MeasureInput, useUnits } from './Measurements';
 import { useState } from 'react';
 import { useGame, dispatch, edit } from '../state/store';
@@ -249,6 +250,7 @@ function FacilityRow({ b, f }: { b: Bastion; f: Facility }) {
         </span>
       </div>
       {f.kind === 'special' && f.built && <FacilityStatus f={f} />}
+      <FacilityBusiness bastion={b} facility={f} />
       {f.kind === 'special' && f.built && !maintain && (FACILITY_OPTIONS[f.name] ? <FacilityPlan b={b} f={f} /> : (
         <div className="form-row">
           <Select label={away ? 'Draft order' : 'Order'} value={order === 'Maintain' ? (SPECIAL_FACILITIES.find((x) => x.name === f.name)?.order ?? 'Craft') : order} onChange={(v: Order) => set(away ? { draftOrder: v } : { order: v })} options={ORDERS.filter((o) => o !== 'Maintain')} />

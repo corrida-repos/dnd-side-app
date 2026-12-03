@@ -95,3 +95,66 @@ describe('Bastion events', () => {
     expect(s.characters[0].resources.some((r) => r.name === 'Sanctuary Charm')).toBe(true);
   });
 });
+
+describe('commercial Bastion facilities', () => {
+  it('keeps Gaming Hall payments in the linked business ledger exactly once', () => {
+    let s = keep();
+    const site = { bastionId: s.bastions[0].id, facilityId: 'Gaming Hall' };
+    s.bastions[0].facilities.push(fac('Gaming Hall', { size: 'vast', order: 'Trade', plan: { option: 'gamble' } }));
+    const registered = E.linkFacilityBusiness(s, ctx(), site, 'The Lucky Keep', 5);
+    expect(E.linkFacilityBusiness(registered, ctx(), site, 'Duplicate', 5).businesses).toHaveLength(1);
+    let ordinary = turn(turn(structuredClone(registered)), 0.1);
+    const unlinked = turn(turn(s), 0.1);
+    expect(ordinary.characters[0].gp).toBe(unlinked.characters[0].gp);
+    expect(ordinary.businesses[0]).toMatchObject({ netGp: 10, bastionTradeGp: 10, daysWorked: 0 });
+    ordinary.businesses[0].daysWorked = 1;
+    ordinary = E.settleBusiness(ordinary, ctx(0.99), ordinary.businesses[0].id);
+    expect(ordinary.characters[0].gp).toBe(5010.5); // 10 GP from orders, 0.50 GP of remaining profit.
+    ordinary.bastions[0].distanceMiles = 20;
+    expect(E.runBusiness(ordinary, ctx(), ordinary.businesses[0].id, 1).dayIndex).toBe(ordinary.dayIndex);
+  });
+
+  it('uses a facility as a franchise branch and posts purchase and sale cash only once', () => {
+    let s = keep();
+    s.settings.encounters = false;
+    const site = { bastionId: s.bastions[0].id, facilityId: 'Storehouse' };
+    s.bastions[0].facilities.push(fac('Storehouse', { order: 'Trade', plan: { option: 'buy', gp: 100 } }));
+    s = E.addBusiness(s, ctx(), 'Trading Company', s.characters[0].id, 2);
+    const id = s.businesses[0].id;
+    s = E.startFranchise(s, ctx(), id, 2, 120);
+    s = E.linkFacilityBusiness(s, ctx(), site, 'Keep outlet', 120, id);
+    expect(E.operatingFranchiseBase(s, s.businesses[0])).toBe(360);
+    s = turn(s, 0.1);
+    expect(s.businesses[0].netGp).toBe(-100);
+    s.bastions[0].facilities.find((f) => f.id === site.facilityId)!.plan = { option: 'sell', gp: 100 };
+    s = turn(s, 0.1);
+    s = turn(s, 0.1);
+    expect(s.businesses[0]).toMatchObject({ netGp: 20, bastionTradeGp: 20, franchise: { bastionTradeGp: 20 } });
+    expect(s.characters[0].gp).toBe(5020);
+
+    const close = s.businesses[0].franchise!.nextCloseDay;
+    s.dayIndex = close - 1;
+    s.minutes = 1439;
+    s = E.advance(s, ctx(0.99), 1); // 180 GP profit, including the 20 GP already paid.
+    expect(s.characters[0].gp).toBe(5180);
+    expect(s.businesses[0].franchise?.lastResult).toContain('from Bastion orders already posted');
+    expect(s.businesses[0].franchise?.bastionTradeGp).toBeUndefined();
+
+    s.bastions[0].abandoned = true;
+    expect(E.operatingFranchiseBase(s, s.businesses[0])).toBe(180);
+  });
+
+  it('does not charge new monthly overhead when the only site has closed', () => {
+    let s = keep(13);
+    const site = { bastionId: s.bastions[0].id, facilityId: 'Pub' };
+    s.bastions[0].facilities.push(fac('Pub', { order: 'Research' }));
+    s = E.linkFacilityBusiness(s, ctx(), site, 'The Sleepy Dragon', 5);
+    s = E.startFranchise(s, ctx(), s.businesses[0].id, 1, 120);
+    s.bastions[0].abandoned = true;
+    s.dayIndex = s.businesses[0].franchise!.nextCloseDay - 1;
+    s.minutes = 1439;
+    s = E.advance(s, ctx(0), 1);
+    expect(s.characters[0].gp).toBe(5000);
+    expect(s.businesses[0].franchise?.lastResult).toContain('All facilities closed');
+  });
+});

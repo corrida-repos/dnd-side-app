@@ -1,3 +1,5 @@
+import { BASTION_TURN_DAYS } from './bastion';
+import { businessWeeklyBenchmark } from './bastionBusiness';
 import { rollDice, type Rng } from './dice';
 
 /**
@@ -20,6 +22,13 @@ export const BUSINESS_PRESETS: { name: string; gpPerDay: number }[] = [
   { name: 'Large temple', gpPerDay: 25 },
   { name: 'Noble estate', gpPerDay: 10 },
   { name: 'Abbey', gpPerDay: 20 },
+  { name: 'Gaming Hall', gpPerDay: 5 },
+  { name: 'Pub', gpPerDay: 5 },
+  { name: 'Stable', gpPerDay: 2 },
+  { name: 'Workshop', gpPerDay: 2 },
+  { name: 'Theater', gpPerDay: 5 },
+  { name: 'Inquisitive Agency', gpPerDay: 2 },
+  { name: 'Museum', gpPerDay: 5 },
 ];
 
 export interface BuildingPreset {
@@ -95,26 +104,20 @@ export interface BusinessResult {
   text: string;
 }
 
-/** Table rule: an owner who runs the place well adds this to the 2014 DMG roll, so even a week's work tends to pay. */
-export const BUSINESS_TABLE_BONUS = 20;
-/** Table rule: profits scale with the stretch, ×1 for up to 10 days, ×2 up to 20, ×3 up to 30 (the 2014 table pays the same for 1 day or 30). */
-export const profitScale = (days: number): number => Math.max(1, Math.ceil(days / 10));
-
-export function rollBusiness(rng: Rng, days: number, gpPerDay: number, debts: number, extra = 0): BusinessResult {
+/** Use the older risk bands while measuring potential earnings in Bastion-sized weeks. */
+export function rollBusiness(rng: Rng, days: number, gpPerDay: number, debts: number, extra = 0, weeklyGp = businessWeeklyBenchmark('Storehouse')): BusinessResult {
   const d = Math.min(BUSINESS_MAX_DAYS, Math.max(0, days));
   const roll = rollDice(1, 100, rng);
-  const total = roll + d + BUSINESS_TABLE_BONUS + extra - BUSINESS_DEBT_PENALTY * debts;
-  const x = profitScale(d);
-  const scaled = (r: BusinessResult): BusinessResult => (r.profitGp && x > 1 ? { ...r, profitGp: r.profitGp * x, text: `${r.text}, ×${x} for ${d} days` } : r);
+  const total = roll + d + extra - BUSINESS_DEBT_PENALTY * debts;
   const upkeep = gpPerDay * d;
-  const r = (x: number) => Math.round(x * 100) / 100;
-  if (total <= 20) return { roll, total, payGp: r(upkeep * 1.5), profitGp: 0, text: 'A bad stretch: pay one and a half times the maintenance' };
-  if (total <= 30) return { roll, total, payGp: r(upkeep), profitGp: 0, text: 'Pay the full maintenance' };
-  if (total <= 40) return { roll, total, payGp: r(upkeep / 2), profitGp: 0, text: 'Profits cover half the maintenance; pay the other half' };
-  if (total <= 60) return { roll, total, payGp: 0, profitGp: 0, text: 'The business covers its own maintenance' };
-  if (total <= 80) return scaled({ roll, total, payGp: 0, profitGp: rollDice(1, 6, rng) * 5, text: 'Covers its maintenance and turns a small profit (1d6 × 5 GP)' });
-  if (total <= 90) return scaled({ roll, total, payGp: 0, profitGp: rollDice(2, 8, rng) * 5, text: 'Covers its maintenance and turns a good profit (2d8 × 5 GP)' });
-  return scaled({ roll, total, payGp: 0, profitGp: rollDice(3, 10, rng) * 5, text: 'A great stretch: covers its maintenance and turns a big profit (3d10 × 5 GP)' });
+  const round = (gp: number) => Math.round(gp * 100) / 100;
+  if (total <= 20) return { roll, total, payGp: round(upkeep * 1.5), profitGp: 0, text: 'A bad stretch: pay one and a half times the upkeep' };
+  if (total <= 30) return { roll, total, payGp: round(upkeep), profitGp: 0, text: 'Pay the full upkeep' };
+  if (total <= 40) return { roll, total, payGp: round(upkeep / 2), profitGp: 0, text: 'Revenue covers half the upkeep' };
+  if (total <= 60) return { roll, total, payGp: 0, profitGp: 0, text: 'The business breaks even' };
+  const potential = weeklyGp * d / BASTION_TURN_DAYS;
+  const share = total <= 80 ? rollDice(1, 6, rng) / 12 : total <= 90 ? rollDice(2, 8, rng) / 20 : rollDice(3, 10, rng) / 30;
+  return { roll, total, payGp: 0, profitGp: round(potential * share), text: 'The operation covers its upkeep and earns a profit' };
 }
 
 /**

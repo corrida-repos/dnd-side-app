@@ -1,20 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import * as E from './engine';
 import { createDefaultState, newCharacter } from './defaults';
+import { businessScale, businessWeeklyBenchmark } from '../rules/bastionBusiness';
 import { rollBusiness } from '../rules/business';
 
 const ctx = (v = 0.5): E.Ctx => ({ rng: () => v });
 
 describe('Running a Business table', () => {
-  it('adds days (at most 30), +20 for a well-run business, and subtracts 10 per debt', () => {
-    // rng 0.1 → d100 11; +10 days +20 = 41 → covers its maintenance
-    expect(rollBusiness(() => 0.1, 10, 2, 0)).toMatchObject({ roll: 11, total: 41, payGp: 0, profitGp: 0 });
-    expect(rollBusiness(() => 0.1, 50, 2, 0).total).toBe(61);
-    // one debt: 31 → half the maintenance for 10 days at 2 GP
-    expect(rollBusiness(() => 0.1, 10, 2, 1)).toMatchObject({ total: 31, payGp: 10 });
-    // 0.99 → 100 → 3d10 (each 10) × 5 = 150, ×1 for 5 days and ×3 for 30
-    expect(rollBusiness(() => 0.99, 5, 2, 0).profitGp).toBe(150);
-    expect(rollBusiness(() => 0.99, 30, 2, 0).profitGp).toBe(450);
+  it('uses the workdays and debt risk bands with Bastion-sized profit potential', () => {
+    expect(rollBusiness(() => 0.1, 10, 2, 0)).toMatchObject({ roll: 11, total: 21, payGp: 20, profitGp: 0 });
+    expect(rollBusiness(() => 0.1, 50, 2, 0).total).toBe(41);
+    expect(rollBusiness(() => 0.1, 10, 2, 1)).toMatchObject({ total: 11, payGp: 30 });
+    expect(rollBusiness(() => 0.99, 5, 2, 0).profitGp).toBe(35.71);
+    expect(rollBusiness(() => 0.99, 30, 2, 0).profitGp).toBe(214.29);
+  });
+
+  it('uses published facility output and scales a modest or expanded business relative to it', () => {
+    expect(businessWeeklyBenchmark('Gaming Hall')).toBe(73.5);
+    expect(businessWeeklyBenchmark('Shop', businessScale('cramped'))).toBe(12.5);
+    expect(businessWeeklyBenchmark('Shop')).toBe(50);
+    expect(businessWeeklyBenchmark('Shop', businessScale('vast'))).toBe(112.5);
+    expect(rollBusiness(() => 0.99, 7, 0, 0, 0, 12.5).profitGp).toBe(12.5);
   });
 });
 
@@ -36,16 +42,27 @@ describe('running a business', () => {
     expect(s.dayIndex - day).toBeGreaterThanOrEqual(3);
     const gp = s.characters[0].gp;
     s = E.settleBusiness(s, ctx(0.99), s.businesses[0].id);
-    expect(s.characters[0].gp).toBeCloseTo(gp + 150);
+    expect(s.characters[0].gp).toBeCloseTo(gp + 21.43);
     expect(s.businesses[0].daysWorked).toBe(0);
+  });
+
+  it('scales upkeep and operating profit when a business grows', () => {
+    let s = shop();
+    const id = s.businesses[0].id;
+    s = E.resizeBusiness(s, ctx(), id, 'cramped');
+    expect(s.businesses[0].gpPerDay).toBe(0.5);
+    expect(E.weeklyBusinessBenchmark(s, s.businesses[0])).toBe(12.5);
+    s = E.resizeBusiness(s, ctx(), id, 'vast');
+    expect(s.businesses[0].gpPerDay).toBe(4.5);
+    expect(E.weeklyBusinessBenchmark(s, s.businesses[0])).toBe(112.5);
   });
 
   it('an unaffordable cost becomes a debt that penalizes later rolls until paid', () => {
     let s = shop();
     s.businesses[0].daysWorked = 10;
     s.businesses[0].gpPerDay = 10;
-    s = E.settleBusiness(s, ctx(0.05), s.businesses[0].id);
-    // d100 6 + 10 days + 20 = 36: half the maintenance, 50 GP the owner can't pay.
+    s = E.settleBusiness(s, ctx(0.255), s.businesses[0].id);
+    // d100 26 + 10 days = 36: half the maintenance, 50 GP the owner can't pay.
     expect(s.businesses[0]).toMatchObject({ debts: 1, unpaidGp: 50 });
     expect(s.characters[0].gp).toBe(5);
     s = E.payBusinessDebts(s, ctx(), s.businesses[0].id);

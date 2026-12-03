@@ -1,3 +1,4 @@
+import { BASTION_ENTERPRISES, businessScale, businessWeeklyBenchmark, type BastionBusinessSite } from '../rules/bastionBusiness';
 import { DUNGEON_THEMES, generateDungeon, type DungeonTheme } from '../rules/dungeonGenerator';
 import { DUNGEON_TRAPS, type DungeonTrap } from '../rules/dungeon';
 import { FRANCHISE_COMPLICATIONS, FRANCHISE_RANKS, franchiseBase, nextFranchiseClose, rollFranchise, type FranchiseRank } from '../rules/franchise';
@@ -26,7 +27,7 @@ import { CONTAGIONS, RECUPERATE_DAYS, RECUPERATE_DC, SIGHT_ROT_CURE_HOURS, type 
 import { neglectLimit } from '../rules/bastion';
 import { MARCH_WRITING_DC, marchWork } from '../rules/marchWork';
 import { isSoloWork, RARITY_LABEL, magicItemCrafting, nonmagicalCrafting, SCROLL_CRAFTING, type Rarity } from '../rules/crafting';
-import { ALL_IS_WELL, BARRACK_ROOM, BASTION_CHARMS, CONSTRUCTS, CREATURE_ROOM, GROVE_ROOM, GROVE_UNITS, MUSEUM_ORIGINS, NECROPOLIS_ROOM, EVENT_PREFERENCE, FACILITY_OPTIONS, GARDEN_PRODUCTS, GUILDS, MENAGERIE_CREATURES, MENAGERIE_ROOM, SHIPS, TRAINERS, facilityHirelings, stableMarkup, storehouseLimit, storehouseMarkup, type GardenType } from '../rules/bastionOrders';
+import { ALL_IS_WELL, BARRACK_ROOM, BASTION_CHARMS, CONSTRUCTS, CREATURE_ROOM, GROVE_ROOM, GROVE_UNITS, MUSEUM_ORIGINS, NECROPOLIS_ROOM, EVENT_PREFERENCE, FACILITY_OPTIONS, GAMING_HALL_GP_PER_DIE, gamingHallDice, GARDEN_PRODUCTS, GUILDS, MENAGERIE_CREATURES, MENAGERIE_ROOM, SHIPS, TRAINERS, facilityHirelings, stableMarkup, storehouseLimit, storehouseMarkup, type GardenType } from '../rules/bastionOrders';
 import { knownValue, misjudged, priceOf, saleRate, sameStack, valueSecret, valueUnknown } from '../rules/shop';
 import { APPRAISE_MINUTES, JEWELER_TOOLS, appraiseCheck, misjudgedValue, valuableKind, type AppraiseMethod } from '../rules/appraise';
 import { groundDifficulty, meltInches, mudAfter, snowfallInches } from '../rules/ground';
@@ -39,7 +40,7 @@ import { componentFor, REVIVAL_LIMIT, TARGET_SPELLS, type CostlyComponent } from
 import { POISONS, poisonByName, poisonItemName, type PoisonInfo } from '../rules/poisons';
 import { POISON_HARVEST_DC, POTION_MISCIBILITY } from '../rules/potions';
 import { ALCHEMIST, ALCHEMIST_FIRE_DC, IMPROVISED_DC, IMPROVISED_COOK_DC, IMPROVISED_HARVEST_DC, IMPROVISED_OINTMENT_DC, IMPROVISED_TESTS, IMPROVISED_TIME, TEST_KIND_LABEL, TOOL_TESTS, type TestKind, NAVIGATOR, STARGAZE_DC, IMPROVISED_STARGAZE_DC, STARGAZE_MINUTES, CARTOGRAPHER, MAP_DC, IMPROVISED_MAP_DC, MAP_MINUTES, mapName, isMapOf, MAP_BONUS, WEAVER, CLOTH, MEND_DC, IMPROVISED_MEND_DC, MEND_MINUTES, DECIPHER_DC, DECIPHER_MINUTES } from '../rules/tools';
-import { businessValue, AWAY_PROGRESS, BUILD_SPELLS, BUSINESS_DEBT_PENALTY, BUSINESS_MAX_DAYS, BUSINESS_TABLE_BONUS, CREW_COST_SHARE, MAX_EXTRA_CREWS, buildPace, rollBusiness } from '../rules/business';
+import { businessValue, AWAY_PROGRESS, BUILD_SPELLS, BUSINESS_DEBT_PENALTY, BUSINESS_MAX_DAYS, CREW_COST_SHARE, MAX_EXTRA_CREWS, buildPace, rollBusiness } from '../rules/business';
 import { HAZARDS, type GiftType, type HazardId } from '../rules/hazards';
 import { ARCANA_DC, STUDY_MINUTES, type StudyMethod } from '../rules/identify';
 import { FEED_LB_PER_DAY, MOUNT_CAPACITY, carryingCapacity, COINS_PER_LB, estimateWeight, loadLevel, parseInventory, RATION_WEIGHT, type LoadLevel } from '../rules/encumbrance';
@@ -4770,8 +4771,8 @@ export const recuperate = act((d, ctx, charId: string) => {
 
 // ---------------------------------------------------------------- businesses
 
-export const addBusiness = act((d, _ctx, name: string, ownerId: string, gpPerDay: number, build?: { what: string; costGp: number; days: number; landGp: number }, kind?: string) => {
-  const b: Business = { id: uid(), kind, name: name || 'Business', ownerId, gpPerDay: Math.max(0, gpPerDay), daysWorked: 0, debts: 0, unpaidGp: 0, netGp: 0, lastResult: '', notes: '' };
+export const addBusiness = act((d, _ctx, name: string, ownerId: string, gpPerDay: number, build?: { what: string; costGp: number; days: number; landGp: number }, kind?: string, size?: FacilitySize) => {
+  const b: Business = { id: uid(), kind, size, name: name || 'Business', ownerId, gpPerDay: Math.max(0, gpPerDay), daysWorked: 0, debts: 0, unpaidGp: 0, netGp: 0, lastResult: '', notes: '' };
   if (build) {
     b.building = { what: build.what, costGp: build.costGp, totalDays: Math.max(1, Math.round(build.days)), daysDone: 0 };
     b.overseeing = true;
@@ -4950,12 +4951,100 @@ export function buildDaysLeft(s: State, b: Business): number {
   return jobDaysLeft(s, { kind: 'business', id: b.id });
 }
 
+export function bastionBusinessLocation(s: State, site: BastionBusinessSite) {
+  const bastion = s.bastions.find((entry) => entry.id === site.bastionId);
+  const facility = bastion?.facilities.find((entry) => entry.id === site.facilityId);
+  return bastion && facility ? { bastion, facility } : undefined;
+}
+
+export function businessAtFacility(s: State, site: BastionBusinessSite): Business | undefined {
+  const matches = (entry?: BastionBusinessSite) => entry?.bastionId === site.bastionId && entry.facilityId === site.facilityId;
+  return s.businesses.find((business) => matches(business.facilitySite) || business.franchise?.sites.some((branch) => matches(branch.facilitySite)));
+}
+
+function mayOperateFacility(s: State, site: BastionBusinessSite): boolean {
+  const location = bastionBusinessLocation(s, site);
+  return !!location?.facility.built && !location.bastion.abandoned;
+}
+
+export function canRunBusinessHere(s: State, business: Business): boolean {
+  if (!business.facilitySite) return true;
+  return mayOperateFacility(s, business.facilitySite) && bastionBusinessLocation(s, business.facilitySite)?.bastion.distanceMiles === 0;
+}
+
+export const linkFacilityBusiness = act((d, _ctx, site: BastionBusinessSite, name: string, upkeep: number, businessId?: string) => {
+  const location = bastionBusinessLocation(d, site);
+  if (!d.settings.runningBusiness || !location || !mayOperateFacility(d, site) || location.facility.kind !== 'special'
+    || !Object.hasOwn(BASTION_ENTERPRISES, location.facility.name) || businessAtFacility(d, site)) return;
+  const { bastion, facility } = location;
+  if (businessId) {
+    const business = d.businesses.find((entry) => entry.id === businessId);
+    if (!business || business.building || business.ownerId !== bastion.ownerId) return;
+    if (business.franchise) {
+      if (!Number.isFinite(upkeep) || upkeep < 0) return;
+      business.franchise.sites.push({ id: uid(), name: name.trim() || facility.name, gp: round2(upkeep), facilitySite: site });
+    } else {
+      if (business.facilitySite) return;
+      business.facilitySite = site;
+    }
+  } else {
+    if (!Number.isFinite(upkeep) || upkeep < 0 || !charById(d, bastion.ownerId)) return;
+    d.businesses.push({
+      id: uid(), name: name.trim() || `${bastion.name} ${facility.name}`, kind: facility.name,
+      ownerId: bastion.ownerId, gpPerDay: round2(upkeep), facilitySite: site,
+      daysWorked: 0, debts: 0, unpaidGp: 0, netGp: 0, lastResult: '', notes: '',
+    });
+  }
+  log(d, `${bastion.name}'s ${facility.name} is linked to ${businessAtFacility(d, site)!.name}'s business ledger.`, 'good');
+});
+
+export function weeklyBusinessBenchmark(s: State, b: Business): number {
+  const facility = b.facilitySite && bastionBusinessLocation(s, b.facilitySite)?.facility;
+  const kind = facility?.name ?? b.kind ?? b.name;
+  return businessWeeklyBenchmark(kind, facility ? businessScale(facility.size, defaultSize(facility.name)) : businessScale(b.size ?? 'roomy'));
+}
+
+export const resizeBusiness = act((d, _ctx, id: string, size: FacilitySize) => {
+  const b = d.businesses.find((entry) => entry.id === id);
+  if (!b || b.building || b.facilitySite || !Object.hasOwn(SIZE_LABEL, size) || size === (b.size ?? 'roomy')) return;
+  const ratio = businessScale(size, b.size ?? 'roomy');
+  b.size = size;
+  b.gpPerDay = round2(b.gpPerDay * ratio);
+  const headquarters = b.franchise?.sites[0];
+  if (headquarters) headquarters.gp = round2(headquarters.gp * ratio);
+});
+
+function recordFacilityCash(s: State, bastion: Bastion, facility: Facility, gp: number, margin = 0): void {
+  if (!s.settings.chargeCosts || !gp) return;
+  const business = businessAtFacility(s, { bastionId: bastion.id, facilityId: facility.id });
+  if (!business) return;
+  business.netGp = round2(business.netGp + gp);
+  business.bastionTradeGp = round2((business.bastionTradeGp ?? 0) + gp);
+  if (business.franchise) {
+    business.franchise.bastionTradeGp = round2((business.franchise.bastionTradeGp ?? 0) + gp);
+    business.franchise.bastionMarginGp = round2((business.franchise.bastionMarginGp ?? 0) + margin);
+  } else {
+    business.bastionMarginGp = round2((business.bastionMarginGp ?? 0) + margin);
+  }
+}
+
+function activeFranchiseSites(s: State, business: Business) {
+  return business.franchise!.sites.filter((site, i) => {
+    const facilitySite = site.facilitySite ?? (i === 0 ? business.facilitySite : undefined);
+    return !facilitySite || mayOperateFacility(s, facilitySite);
+  });
+}
+
+export function operatingFranchiseBase(s: State, business: Business): number {
+  return business.franchise ? franchiseBase({ ...business.franchise, sites: activeFranchiseSites(s, business) }) : 0;
+}
+
 /** The owner spends whole downtime days minding the business (work, meals, then a Long Rest). */
 export const runBusiness = act((d, ctx, businessId: string, days: number) => {
   for (let i = 0; i < Math.max(1, Math.round(days)); i++) {
     const b = d.businesses.find((x) => x.id === businessId);
     const owner = b && charById(d, b.ownerId);
-    if (!b || !owner || !alive(owner) || b.building || b.franchise) return;
+    if (!b || !owner || !alive(owner) || b.building || b.franchise || !canRunBusinessHere(d, b)) return;
     const start = absNow(d);
     Object.assign(d, downtimeDay(d, ctx, []));
     if (absNow(d) - start < DOWNTIME_WORK_MINUTES) break;
@@ -4973,15 +5062,19 @@ export const settleBusiness = act((d, ctx, businessId: string) => {
   const owner = charById(d, b.ownerId);
   const days = Math.min(BUSINESS_MAX_DAYS, b.daysWorked);
   const guild = owner ? guildBusinessBonus(d, owner) : null;
-  const r = rollBusiness(ctx.rng, days, b.gpPerDay, b.debts + (b.sabotaged ? 1 : 0), guild?.bonus ?? 0);
+  const r = rollBusiness(ctx.rng, days, b.gpPerDay, b.debts + (b.sabotaged ? 1 : 0), guild?.bonus ?? 0, weeklyBusinessBenchmark(d, b));
   if (b.sabotaged) {
     log(d, `${b.name} suffers from a rival's sabotage: −10 on this roll.`, 'warn');
     b.sabotaged = false;
   }
   const penalty = b.debts ? ` − ${b.debts * BUSINESS_DEBT_PENALTY} for unpaid debts` : '';
-  log(d, `${b.name}: d100 ${r.roll} + ${days} days + ${BUSINESS_TABLE_BONUS} (a well-run business, table rule)${guild ? ` + ${guild.bonus} (${guild.title}, the guild behind them)` : ''}${penalty} = ${r.total}. ${r.text}.`, r.payGp > 0 ? 'warn' : r.profitGp > 0 ? 'good' : 'info');
+  log(d, `${b.name}: d100 ${r.roll} + ${days} days ${guild ? ` + ${guild.bonus} (${guild.title}, the guild behind them)` : ''}${penalty} = ${r.total}. ${r.text}.`, r.payGp > 0 ? 'warn' : r.profitGp > 0 ? 'good' : 'info');
   b.lastResult = `${r.text} (${r.total})`;
   b.daysWorked = 0;
+  const alreadyEarned = Math.min(r.profitGp, Math.max(0, b.bastionMarginGp ?? 0));
+  b.bastionMarginGp = undefined;
+  if (alreadyEarned) log(d, `${fmtGp(alreadyEarned)} of ${b.name}'s operating profit was already paid by Bastion orders.`);
+  const extraProfit = round2(r.profitGp - alreadyEarned);
   if (r.payGp > 0) {
     if (owner && owner.gp >= r.payGp) {
       payGold(d, [owner.id], r.payGp, `${b.name}'s maintenance`);
@@ -4992,9 +5085,9 @@ export const settleBusiness = act((d, ctx, businessId: string) => {
       log(d, `${owner?.name ?? 'The owner'} can't cover ${fmtGp(r.payGp)}, so ${b.name} begins to fail: −${BUSINESS_DEBT_PENALTY} to future rolls until the debt is paid.`, 'bad');
     }
   }
-  if (r.profitGp > 0 && owner) {
-    receiveGold(d, [owner.id], r.profitGp, `profit from ${b.name}`);
-    b.netGp += r.profitGp;
+  if (extraProfit > 0 && owner) {
+    receiveGold(d, [owner.id], extraProfit, `profit from ${b.name}`);
+    b.netGp = round2(b.netGp + extraProfit);
   }
 });
 
@@ -5012,7 +5105,7 @@ export const payBusinessDebts = act((d, _ctx, businessId: string) => {
 
 export const startFranchise = act((d, _ctx, businessId: string, rank: FranchiseRank, headquartersGp: number) => {
   const b = d.businesses.find((x) => x.id === businessId);
-  if (!b || b.building || b.franchise || b.daysWorked || b.unpaidGp || !FRANCHISE_RANKS[rank] || !Number.isFinite(headquartersGp) || headquartersGp < 0) return;
+  if (!b || b.building || b.franchise || (b.facilitySite && !mayOperateFacility(d, b.facilitySite)) || b.daysWorked || b.unpaidGp || !FRANCHISE_RANKS[rank] || !Number.isFinite(headquartersGp) || headquartersGp < 0) return;
   b.franchise = {
     rank, sites: [{ id: uid(), name: b.name, gp: headquartersGp }], nextCloseDay: nextFranchiseClose(d, d.dayIndex),
     work: [], adjustment: 0, arrearsGp: 0, missedPayments: 0,
@@ -5022,7 +5115,7 @@ export const startFranchise = act((d, _ctx, businessId: string, rank: FranchiseR
 
 export const recordFranchiseWork = act((d, _ctx, businessId: string, workerId: string) => {
   const b = d.businesses.find((x) => x.id === businessId);
-  if (!b?.franchise || d.dayIndex >= b.franchise.nextCloseDay) return;
+  if (!b?.franchise || d.dayIndex >= b.franchise.nextCloseDay || !activeFranchiseSites(d, b).length) return;
   const worker = workerId.startsWith('f:') ? b.franchise.staff?.find((person) => `f:${person.id}` === workerId)
     : workerId.startsWith('h:') ? d.hirelings.find((h) => `h:${h.id}` === workerId && h.active && (h.busyUntil ?? 0) <= absNow(d))
     : d.characters.find((c) => c.id === workerId && c.kind !== 'mount' && alive(c));
@@ -5052,12 +5145,28 @@ function closeDueFranchises(s: State, ctx: Ctx): void {
     if (!f || f.nextCloseDay > s.dayIndex) continue;
     const owner = charById(s, b.ownerId);
     while (f.nextCloseDay <= s.dayIndex) {
-      const days = f.work.filter((w) => w.day < f.nextCloseDay).length;
+      const closingDay = f.nextCloseDay;
+      const days = f.work.filter((w) => w.day < closingDay).length;
+      f.work = f.work.filter((w) => w.day >= closingDay);
+      f.nextCloseDay = nextFranchiseClose(s, closingDay);
+      const adjustment = f.adjustment;
+      f.adjustment = 0;
+      const facilityCash = f.bastionTradeGp;
+      const facilityMargin = f.bastionMarginGp ?? 0;
+      f.bastionTradeGp = undefined;
+      f.bastionMarginGp = undefined;
+      if (!activeFranchiseSites(s, b).length) {
+        f.lastResult = `${formatDate(s.calendar, s.startYear, closingDay - 1)} · All facilities closed. No operating bill was rolled.${facilityCash == null ? '' : ` Bastion orders already posted ${fmtGp(facilityCash)}.`}`;
+        continue;
+      }
       const penalty = (f.losingCustomers ? 5 : 0) + (b.sabotaged ? 10 : 0);
-      const base = franchiseBase(f);
-      const result = rollFranchise(ctx.rng, base, days, f.adjustment, penalty);
-      const due = Math.round((result.balance + f.arrearsGp) * 100) / 100;
-      f.lastResult = `${formatDate(s.calendar, s.startYear, f.nextCloseDay - 1)} · d100 ${result.roll} + ${days} workdays${penalty ? ` − ${penalty}` : ''} = ${result.total} · ${signed(result.change)}% on ${fmtGp(base)} · ${result.balance < 0 ? `${fmtGp(-result.balance)} profit` : `${fmtGp(result.balance)} cost`}`;
+      const base = operatingFranchiseBase(s, b);
+      const result = rollFranchise(ctx.rng, base, days, adjustment, penalty);
+      const alreadyEarned = Math.min(Math.max(0, -result.balance), Math.max(0, facilityMargin));
+      const due = round2(result.balance + alreadyEarned + f.arrearsGp);
+      f.lastResult = `${formatDate(s.calendar, s.startYear, closingDay - 1)} · d100 ${result.roll} + ${days} workdays${penalty ? ` − ${penalty}` : ''} = ${result.total} · ${signed(result.change)}% on ${fmtGp(base)} · ${result.balance < 0 ? `${fmtGp(-result.balance)} profit` : `${fmtGp(result.balance)} cost`}`;
+      if (facilityCash != null) f.lastResult += ` · ${fmtGp(facilityCash)} from Bastion orders already posted`;
+      if (alreadyEarned) f.lastResult += ` · ${fmtGp(alreadyEarned)} credited against the franchise payout`;
       log(s, `${b.name} closes the month. ${f.lastResult}.`);
       f.complication = result.complication ? FRANCHISE_COMPLICATIONS[result.complication - 1] : undefined;
       if (f.complication) log(s, `${b.name}: ${f.complication}`, 'warn');
@@ -5078,9 +5187,6 @@ function closeDueFranchises(s: State, ctx: Ctx): void {
         f.arrearsGp = 0;
         f.missedPayments = 0;
       }
-      f.work = f.work.filter((w) => w.day >= f.nextCloseDay);
-      f.nextCloseDay = nextFranchiseClose(s, f.nextCloseDay);
-      f.adjustment = 0;
     }
   }
 }
@@ -5249,6 +5355,7 @@ function startWork(s: State, ctx: Ctx, b: Bastion, f: Facility): FacilityWork | 
     if (gp > 0) {
       payGold(s, [b.ownerId], gp, `${b.name}: ${what}`);
       b.goldSpent += gp;
+      recordFacilityCash(s, b, f, -gp);
     }
   };
   let days = BASTION_TURN_DAYS;
@@ -5505,9 +5612,10 @@ function finishWork(s: State, ctx: Ctx, b: Bastion, f: Facility, w: FacilityWork
     }
     case 'Gaming Hall/gamble': {
       const r = die(100, ctx.rng);
-      const dice = r <= 50 ? 1 : r <= 85 ? 2 : r <= 95 ? 4 : 10;
-      const gp = rollDice(dice, 6, ctx.rng) * 10;
+      const dice = gamingHallDice(r);
+      const gp = rollDice(dice, 6, ctx.rng) * GAMING_HALL_GP_PER_DIE;
       receiveGold(s, [b.ownerId], gp, `${b.name}'s gambling hall`);
+      recordFacilityCash(s, b, f, gp, gp);
       return done(`the gambling den closes its week. d100 = ${r}: your share is ${dice}d6 × 10 = ${gp} GP.`);
     }
     case 'Stable/buy':
@@ -5516,6 +5624,7 @@ function finishWork(s: State, ctx: Ctx, b: Bastion, f: Facility, w: FacilityWork
     case 'Stable/sell': {
       const gp = Math.round((p.gp ?? 0) * (1 + stableMarkup(lvl)));
       receiveGold(s, [b.ownerId], gp, `animals sold by ${b.name}'s Stable`);
+      recordFacilityCash(s, b, f, gp, gp - (p.gp ?? 0));
       return done(`the animals sell for ${gp} GP (${Math.round(stableMarkup(lvl) * 100)}% over standard).`);
     }
     case 'Storehouse/buy':
@@ -5534,6 +5643,7 @@ function finishWork(s: State, ctx: Ctx, b: Bastion, f: Facility, w: FacilityWork
       const sold = (p.gp ?? 0) - left;
       const gp = Math.round(sold * (1 + storehouseMarkup(lvl)));
       receiveGold(s, [b.ownerId], gp, `goods sold by ${b.name}'s Storehouse`);
+      recordFacilityCash(s, b, f, gp, gp - sold);
       return done(`${sold} GP of goods sell for ${gp} GP (${Math.round(storehouseMarkup(lvl) * 100)}% profit).`);
     }
     case 'Library/research':
@@ -5626,6 +5736,7 @@ function finishWork(s: State, ctx: Ctx, b: Bastion, f: Facility, w: FacilityWork
       const sold = (p.gp ?? 0) - left;
       const gp = Math.round(sold * (1 + stableMarkup(lvl)));
       receiveGold(s, [b.ownerId], gp, `goods sold from ${b.name}'s Kundarak Vault`);
+      recordFacilityCash(s, b, f, gp, gp - sold);
       return done(`${sold} GP of goods sell for ${gp} GP.`);
     }
     case 'Trophy Room/trinket': {
@@ -5707,6 +5818,7 @@ function finishWork(s: State, ctx: Ctx, b: Bastion, f: Facility, w: FacilityWork
       const guild = f.guild ?? GUILDS[0];
       if (guild === "Bakers' Guild") {
         receiveGold(s, [b.ownerId], 500, `${b.name}'s bakers`);
+        recordFacilityCash(s, b, f, 500, 500);
         return done('the bakers deliver for a prestigious event and are paid 500 GP (or take a favor instead, by arrangement with the DM).');
       }
       if (guild === "Brewers' Guild") {
@@ -5792,6 +5904,7 @@ function bastionEvent(s: State, ctx: Ctx, b: Bastion, excludeOpportunity = false
       const gp = die(6, ctx.rng) * 100;
       const f = randomFacility();
       receiveGold(s, [b.ownerId], gp, `visitors using ${b.name}'s ${f?.name ?? 'facilities'}`);
+      if (f) recordFacilityCash(s, b, f, gp, gp);
       return say(`Visitors pay ${gp} GP for brief use of the ${f?.name ?? 'Bastion'}.`, 'good');
     }
     case 'Guest': {

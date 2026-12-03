@@ -1,3 +1,4 @@
+import type { BastionBusinessSite } from './bastionBusiness';
 import { dateFromIndex } from './calendar';
 import { die, type Rng } from './dice';
 import type { State } from '../state/types';
@@ -19,7 +20,9 @@ export const FRANCHISE_SITE_COSTS = [
 
 export interface Franchise {
   rank: FranchiseRank;
-  sites: { id: string; name: string; gp: number }[];
+  sites: { id: string; name: string; gp: number; facilitySite?: BastionBusinessSite }[];
+  bastionTradeGp?: number;
+  bastionMarginGp?: number;
   /** Staff whose pay is included in the monthly baseline. */
   staff?: { id: string; name: string }[];
   nextCloseDay: number;
