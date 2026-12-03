@@ -4,7 +4,7 @@ import type { CampaignDeadline, State } from './types';
 import { createEberronState, createDefaultState, newCharacter, SAVE_VERSION, uid } from './defaults';
 import { coinsFor } from '../rules/coins';
 import { MECHANICS, applyTier, matchTier } from '../rules/detailTiers';
-import { ensureWeather, initializeNpcLoyalty, type Ctx } from './engine';
+import { ensureWeather, initializeNpcLoyalty, initializeTamedSidekicks, type Ctx } from './engine';
 import { TERRAIN_FOR_CLIMATE } from '../rules/terrain';
 
 const KEY = 'wayfarers-ledger:v1';
@@ -130,12 +130,17 @@ function migrate(raw: unknown): State | null {
 }
 
 function load(): State | null {
+  let loaded: State | null;
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? migrate(JSON.parse(raw)) : null;
+    loaded = raw ? migrate(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
+  if (loaded && initializeTamedSidekicks(loaded, ctx)) {
+    try { localStorage.setItem(KEY, JSON.stringify(loaded)); } catch { /* Continue with the upgraded session. */ }
+  }
+  return loaded;
 }
 
 let state: State = load() ?? createDefaultState(ctx.rng);
@@ -178,6 +183,7 @@ export function dispatch(fn: (s: State, c: Ctx) => State, label?: string): void 
 export function edit(fn: (draft: State) => void): void {
   const d = structuredClone(state);
   fn(d);
+  if (!state.settings.sidekicks && d.settings.sidekicks) initializeTamedSidekicks(d, ctx);
   if (d.magicalForecasts?.length || d.weatherFromForecast) ensureWeather(d, ctx);
   commit(d, false);
 }
@@ -202,6 +208,7 @@ export function useVersion(): number {
 export function importState(raw: unknown): boolean {
   const s = migrate(raw);
   if (!s) return false;
+  initializeTamedSidekicks(s, ctx);
   commit(s, true);
   return true;
 }

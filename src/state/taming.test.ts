@@ -84,12 +84,16 @@ describe('taming a wild creature', () => {
     expect(n.minutes).toBe(s.minutes);
   });
 
-  it('offers a Tasha sidekick for CR 1/2 or lower', () => {
+  it('grants Warrior levels once an eligible creature finishes combat commands', () => {
     let s = begin();
     const id = s.taming![0].id;
     s = { ...s, taming: [{ ...s.taming![0], trust: 2 }] };
     s = E.tameSession(s, NAT20, id, none);
-    expect(s.log.some((l) => /sidekick/.test(l.text))).toBe(true);
+    const mountId = s.taming![0].mountId;
+    expect(s.characters.find((c) => c.id === mountId)?.sidekick).toBeUndefined();
+    s = E.startTraining(s, ctx(), id, 'commands');
+    s = E.tameSession(nextDay(s), NAT20, id, none);
+    expect(s.characters.find((c) => c.id === mountId)).toMatchObject({ level: 5, sidekick: { cls: 'warrior', cr: '1/4' } });
   });
 
   it('makes the tamer wait a day after a near miss, and loses the creature on a bad miss', () => {
@@ -264,7 +268,7 @@ it('keeps a high-CR companion in encounters without recruiting it as a fighter',
   expect(s.tacticalEncounter?.participants.find((p) => p.id === mountId)).toMatchObject({ side: 'party', fightsForParty: false });
 });
 
-it('leaves an eligible mount’s stats intact until it is explicitly recruited as a sidekick', () => {
+it('leaves an eligible mount’s stats intact until it completes combat training', () => {
   let s = begin({ ...wolf, creature: 'Elk', size: 'Large' });
   const target = s.taming![0];
   target.trust = target.needed - 1;
@@ -277,8 +281,19 @@ it('leaves an eligible mount’s stats intact until it is explicitly recruited a
   expect(s.characters.find((c) => c.id === mountId)?.sidekick).toBeUndefined();
   const mounted = E.rollRandomEncounter(s, NAT1, 'camp');
   expect(mounted.tacticalEncounter?.participants.find((p) => p.id === mountId)?.fightsForParty).toBe(false);
-  s = E.makeSidekick(s, ctx(), mountId, 'warrior', 'attacker', '1/4', false);
+  s = E.startTraining(s, ctx(), target.id, 'commands');
+  s = E.tameSession(nextDay(s), NAT20, target.id, none);
   expect(s.characters.find((c) => c.id === mountId)?.sidekick?.cls).toBe('warrior');
   const recruited = E.rollRandomEncounter(s, NAT1, 'camp');
   expect(recruited.tacticalEncounter?.participants.find((p) => p.id === mountId)?.fightsForParty).toBe(true);
+});
+
+it('upgrades a saved combat-trained companion only once', () => {
+  const s = fresh();
+  s.characters.push(newCharacter({ kind: 'mount', name: 'Ash', tamed: { cr: '1/4', tamerId: s.characters[0].id, trained: ['commands'] } }));
+  expect(E.initializeTamedSidekicks(s, ctx())).toBe(true);
+  expect(s.characters[1].sidekick?.cls).toBe('warrior');
+  const hp = s.characters[1].maxHp;
+  expect(E.initializeTamedSidekicks(s, ctx())).toBe(false);
+  expect(s.characters[1].maxHp).toBe(hp);
 });

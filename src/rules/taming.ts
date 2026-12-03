@@ -268,6 +268,6 @@ export const TAMED_RULES = [
   'Tamed: it is Friendly to the tamer and the party, travels with you, and eats and drinks like any mount.',
   'Only creatures of CR ½ or lower can be trained to fight for the party or recruited as sidekicks (table rule).',
   'A willing creature with suitable anatomy and at least one size larger than its rider can serve as a mount. Rider training lets you control it, with Dash, Disengage, and Dodge as its action options. An independent mount acts on its own turn (2024 PHB).',
-  'Riding and mount training leave the creature’s stats as they are. Tasha’s sidekick levels are an optional upgrade for eligible combat allies.',
+  'Riding and mount training leave the creature’s stats as they are. With sidekicks enabled, a creature of CR ½ or lower that finishes command training joins as a Warrior sidekick at the party’s average level.',
   'Trained to follow simple commands (come, stay, fetch, and guard or attack if eligible), it obeys the tamer without a check (table rule); anyone else needs a Wisdom (Animal Handling) check.',
 ];

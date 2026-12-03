@@ -269,7 +269,7 @@ function SidekickCard() {
         Hire {who} ({fmtGp(wage)} a day)
       </button>
       <Rule>
-        Optional rule (Tasha&apos;s Cauldron): a sidekick comes with their class. Warriors, Experts and Spellcasters start at the party&apos;s average level and gain a level whenever that average rises, rolling their Hit Die plus Constitution modifier (at least 1) for HP; their proficiency bonus, features, Second Wind, Indomitable and spell slots follow the class table. Count them as a character for encounter difficulty. Table rule: a hired co-adventurer is paid daily into their own purse (2 GP, a skilled hireling&apos;s rate, by default) and pays their own way. Animals aren&apos;t hired: tame one on the Camp tab and make it a sidekick there; someone met along the way can be won over there too.
+        Ongoing combat allies join as sidekicks, including paid co-adventurers. Warriors, Experts and Spellcasters start at the party&apos;s average level and gain a level whenever that average rises. Count each sidekick as a character for encounter difficulty. Paid sidekicks receive their daily wage in their own purse. Use Camp to train a tamed creature to fight or win over someone met along the way.
       </Rule>
     </Card>
   );
@@ -285,6 +285,8 @@ function HirelingsCard() {
   const [payer, setPayer] = useState('party');
   const [miles, setMiles] = useState(10);
   const [volunteer, setVolunteer] = useState(false);
+  const [combat, setCombat] = useState(false);
+  const fightsWithParty = role === 'guard' && combat && s.settings.sidekicks;
   const info = HIRELING_ROLES[role];
   const hireProblem = volunteer ? undefined : E.hirelingProblem(s, role);
   const employer = E.townProviders(s, E.hirelingProviders(role))[0];
@@ -346,13 +348,14 @@ function HirelingsCard() {
         <Select label="Paid by" value={payer} onChange={setPayer} options={[{ value: 'party', label: 'Party (split)' }, ...pcs.map((c) => ({ value: c.id, label: c.name }))]} />
       </div>
       <p className="small">
-        {info.does} {info.hook && <span className="good-text">{info.hook}</span>}
+        {fightsWithParty ? 'Joins as a Warrior sidekick and levels with the party.' : <>{info.does} {info.hook && <span className="good-text">{info.hook}</span>}</>}
       </p>
+      {role === 'guard' && s.settings.sidekicks && <Toggle checked={combat} onChange={setCombat} label="Joins the party as an ongoing combat ally" />}
       {(hireProblem || employer) && <p className="small muted">{hireProblem ?? `Ask at ${employer!.name}.`}</p>}
       <button
         disabled={!!hireProblem}
         onClick={() => {
-          dispatch((state, ctx) => E.employHireling(state, ctx, role, name, payer, volunteer));
+          dispatch((state, ctx) => E.employHireling(state, ctx, role, name, payer, volunteer, fightsWithParty));
           setName('');
         }}
       >
@@ -371,6 +374,12 @@ function LoyaltyCard() {
   const [character, setCharacter] = useState('');
   const [wage, setWage] = useState(0);
   const [payer, setPayer] = useState('party');
+  const [combat, setCombat] = useState(false);
+  const [cr, setCr] = useState('');
+  const tracksCombat = combat && s.settings.sidekicks;
+  const eligible = s.characters.filter((c) => c.kind === 'pc' && !c.sidekick && E.alive(c));
+  const selected = eligible.find((c) => c.id === character);
+  const combatProblem = tracksCombat ? E.sidekickBlocked(cr, 'warrior', true) : null;
   const candidates = pcs.filter((c) => c.id !== character);
   const members = [
     ...s.hirelings.filter((h) => h.active).map((h) => ({ ...h, kind: 'hireling' as const })),
@@ -398,17 +407,19 @@ function LoyaltyCard() {
         </div>;
       })}
       <p className="small">A paid NPC who quits returns half the last payment recorded in the ledger, rounded down to copper. An NPC with a tracked purse can return up to what they have.</p>
-      {pcs.length > 0 && <div className="form-row">
+      {eligible.length > 0 && <div className="form-row">
         <Select label="Character sheet for an NPC" value={character} onChange={(v) => { setCharacter(v); setPayer('party'); }}
-          options={[{ value: '', label: 'Choose a character' }, ...pcs.map((c) => ({ value: c.id, label: c.name }))]} />
-        <Num label="Daily pay (0 for unpaid)" value={wage} min={0} suffix="GP" onChange={setWage} />
-        {wage > 0 && <Select label="Paid by" value={payer} onChange={setPayer} options={[
+          options={[{ value: '', label: 'Choose a character' }, ...eligible.map((c) => ({ value: c.id, label: c.name }))]} />
+        {selected && s.settings.sidekicks && <Toggle checked={tracksCombat} onChange={setCombat} label="Joins the party as an ongoing combat ally" />}
+        {selected && tracksCombat && <Text label="Stat block CR" value={cr} onChange={setCr} placeholder="1/2 or lower" />}
+        {!selected?.npcCompanion && <Num label="Daily pay (0 for unpaid)" value={wage} min={0} suffix="GP" onChange={setWage} />}
+        {!selected?.npcCompanion && wage > 0 && <Select label="Paid by" value={payer} onChange={setPayer} options={[
           { value: 'party', label: 'Party (split)' }, ...candidates.map((c) => ({ value: c.id, label: c.name })),
         ]} />}
-        <button disabled={!pcs.some((c) => c.id === character)} onClick={() => {
-          dispatch((d, c) => E.markNpcCompanion(d, c, character, wage, payer));
-          setCharacter(''); setWage(0); setPayer('party');
-        }}>Mark as joined NPC</button>
+        <button disabled={!selected || (!!selected.npcCompanion && !tracksCombat) || !!combatProblem} onClick={() => {
+          dispatch((d, c) => E.markNpcCompanion(d, c, character, wage, payer, tracksCombat ? cr : undefined));
+          setCharacter(''); setWage(0); setPayer('party'); setCombat(false); setCr('');
+        }}>{tracksCombat ? 'Join as a Warrior sidekick' : 'Mark as joined NPC'}</button>
       </div>}
     </details>
   </Card>;

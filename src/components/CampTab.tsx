@@ -934,11 +934,7 @@ function TameCard() {
                 trained {TRAINING_LABEL[k]}
               </Pill>
             ))}
-            {t.stage === 'tamed' && canBeSidekick(t.cr) && t.mountId && s.settings.sidekicks && !s.characters.find((c) => c.id === t.mountId)?.sidekick && (
-              <button className="small" onClick={() => dispatch((st, cx) => E.makeSidekick(st, cx, t.mountId!, 'warrior', 'attacker', t.cr, false))}>
-                Recruit as a Warrior sidekick
-              </button>
-            )}
+            {s.characters.find((c) => c.id === t.mountId)?.sidekick && <Pill tone="good">Sidekick</Pill>}
             {t.fails > 0 && (
               <Pill tone="bad">
                 {t.fails} bad day{t.fails > 1 ? 's' : ''} in a row
@@ -985,7 +981,7 @@ function TameCard() {
                   .filter((k) => !t.trained.includes(k))
                   .map((k) => (
                     <button key={k} disabled={k === 'mount' && !!tm && !bigEnoughToRide(t.size, tm.size)} title={k === 'mount' && tm && !bigEnoughToRide(t.size, tm.size) ? `Too small to carry ${tm.name}` : undefined} onClick={() => dispatch((st, cx) => E.startTraining(st, cx, t.id, k))}>
-                      Train {TRAINING_LABEL[k]} ({trainingNeeded(t.cr, t.int)} sessions)
+                      Train {k === 'commands' && canBeSidekick(t.cr) && s.settings.sidekicks ? 'to follow commands and fight with the party' : TRAINING_LABEL[k]} ({trainingNeeded(t.cr, t.int)} sessions)
                     </button>
                   ))}
               <button onClick={() => dispatch((st, cx) => E.releaseTame(st, cx, t.id))}>{t.stage === 'tamed' ? 'Done tracking' : 'Let it go'}</button>
@@ -1077,7 +1073,7 @@ function TameCard() {
         {TAMED_RULES.map((r) => (
           <span key={r}>{r} </span>
         ))}
-        Training takes half the taming time again, starting from the tamed creature's low DC and dropping 1 per session learned; bad days never undo taming, but {TAME_MAX_FAILS} in a row lose a session of training. Optional rule (Tasha's Cauldron): a tamed creature of CR ½ or lower can join as a sidekick at the party’s average level. Expert also requires a spoken language.
+        Training takes half the taming time again, starting from the tamed creature's low DC and dropping 1 per session learned; bad days never undo taming, but {TAME_MAX_FAILS} in a row lose a session of training.
       </Rule>
       <WaysAround topic={'taming'} />
     </Card>

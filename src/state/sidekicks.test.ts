@@ -85,4 +85,27 @@ describe('sidekicks (Tasha’s)', () => {
     expect(s.characters[1]).toMatchObject({ level: 4 });
     expect(s.characters[1].sidekick?.cls).toBe('warrior');
   });
+
+  it('hires a guard for ongoing combat as a paid sidekick without a second payroll entry', () => {
+    let s = party([3]);
+    s = E.employHireling(s, ctx(), 'guard', 'Camp Watch', 'party');
+    s = E.employHireling(s, ctx(), 'guard', 'Battle Guard', 'party', false, true);
+    expect(s.hirelings.map((h) => h.name)).toEqual(['Camp Watch']);
+    const fighter = s.characters.find((c) => c.name === 'Battle Guard')!;
+    expect(fighter).toMatchObject({ level: 3, sidekick: { cls: 'warrior', wageGp: 2 } });
+    s = E.advance(s, ctx(), 24 * 60);
+    expect(s.characters.find((c) => c.id === fighter.id)?.gp).toBe(2);
+  });
+
+  it('preserves an NPC’s wages and loyalty when they take an ongoing combat role', () => {
+    let s = party([4, 1]);
+    const [payer, npc] = s.characters;
+    s = E.markNpcCompanion(s, ctx(), npc.id, 3, payer.id);
+    s = E.markNpcCompanion(s, ctx(), npc.id, 0, 'party', '2');
+    expect(s.characters[1].sidekick).toBeUndefined();
+    const loyalty = s.characters[1].loyalty;
+    s = E.markNpcCompanion(s, ctx(), npc.id, 0, 'party', '1/2');
+    expect(s.characters[1]).toMatchObject({ level: 4, sidekick: { cls: 'warrior', wageGp: 3, payerId: payer.id }, loyalty });
+    expect(s.characters[1].npcCompanion).toBeUndefined();
+  });
 });
