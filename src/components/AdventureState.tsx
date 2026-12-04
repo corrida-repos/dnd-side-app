@@ -1,5 +1,5 @@
 import { ADVENTURE_STATES, adventureStateOf } from '../state/adventureState';
-import { setAdventureState } from '../state/engine';
+import { resumeTravel, setAdventureState } from '../state/engine';
 import { dispatch, useGame } from '../state/store';
 import type { AdventureState, Character } from '../state/types';
 import { Card, Select } from './common';
@@ -27,6 +27,8 @@ export function AdventureStateCard({ character }: { character?: Character }) {
         onChange={(next) => dispatch((st, ctx) => setAdventureState(st, ctx, next === 'auto' ? undefined : next, character?.id), 'the adventure state change')}
       />
       <h3>{ADVENTURE_STATES[active]}</h3>
+      {!character && !s.tacticalEncounter && s.travel.destination && active !== 'travel' &&
+        <button className="small" onClick={() => dispatch(resumeTravel)}>Resume trip to {s.travel.destination.name}</button>}
       {character && <button className="small" onClick={() => open('adventure')}>Open Adventure States</button>}
       {!character && s.characters.some((c) => adventureStateOf(s, c) !== partyState) && (
         <ul className="plain small">

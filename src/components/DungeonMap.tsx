@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { DUNGEON_TRAPS, type DungeonTrap } from '../rules/dungeon';
 import { DUNGEON_THEMES, type Dungeon, type DungeonTheme } from '../rules/dungeonGenerator';
 import { HAZARDS, type HazardId } from '../rules/hazards';
-import { createDungeon, exploreDungeonRoom } from '../state/engine';
+import { createDungeon, exploreDungeonRoom, openDungeonRoomEncounter } from '../state/engine';
 import { dispatch, edit, useGame } from '../state/store';
 import { Card, Num, Select, Text } from './common';
 import { useUnits } from './Measurements';
+import { TreasureCard } from './TreasureCard';
 
 export function DungeonMap({ onTrap, onHazard }: { onTrap: (id: DungeonTrap) => void; onHazard: (id: HazardId) => void }) {
   const s = useGame();
@@ -13,13 +14,13 @@ export function DungeonMap({ onTrap, onHazard }: { onTrap: (id: DungeonTrap) => 
   const [theme, setTheme] = useState<DungeonTheme>('tomb');
   const [count, setCount] = useState(8);
   const [selected, setSelected] = useState('');
-  const dungeon = s.dungeons?.find((x) => x.id === selected) ?? s.dungeons?.[0];
+  const dungeon = s.dungeons?.find((x) => x.id === (selected || s.place.dungeonId)) ?? s.dungeons?.[0];
   return (
     <Card title="Dungeon generator" className="span-2">
       <form className="form-row" onSubmit={(event) => {
         event.preventDefault();
         dispatch((st, ctx) => createDungeon(st, ctx, name, theme, count));
-        setSelected('');
+        setSelected('latest');
         setName('');
       }}>
         <Text label="Name (optional)" value={name} onChange={setName} />
@@ -84,9 +85,15 @@ function DungeonLayout({ dungeon, onTrap, onHazard }: { dungeon: Dungeon; onTrap
       </label>
       <div className="btn-row">
         <button disabled={!!(s.pauseForButler && s.tacticalEncounter)} onClick={() => dispatch((st, ctx) => exploreDungeonRoom(st, ctx, dungeon.id, room.id))}>Explore room (10 min)</button>
+        {room.visited && ['Dominant inhabitant', 'Ally or pet', 'Wandering creature'].includes(room.stock) &&
+          (room.encounterResolved ? <span>Room encounter resolved</span> : <button disabled={!!s.tacticalEncounter}
+            onClick={() => dispatch((st, ctx) => openDungeonRoomEncounter(st, ctx, dungeon.id, room.id))}>
+            {room.stockedEncounter ? 'Open room encounter' : 'Roll and open room encounter'}
+          </button>)}
         {room.trap && <button className="small ghost" onClick={() => onTrap(room.trap!)}>Load trap in resolver</button>}
         {room.hazard && <button className="small ghost" onClick={() => onHazard(room.hazard!)}>Load hazard in resolver</button>}
       </div>
+      {room.visited && room.treasure && <TreasureCard key={room.id} room={{ dungeonId: dungeon.id, entry: room }} />}
     </>
   );
 }

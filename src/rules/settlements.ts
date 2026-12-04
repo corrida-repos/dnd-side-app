@@ -307,6 +307,18 @@ export interface TownBuilding {
   staff?: StaffGroup[];
   /** Daily common, private and suite prices in GP. */
   roomRates?: [number, number, number];
+  business?: { id: string; branchId?: string };
+}
+
+export interface TownHook {
+  id: string;
+  issuer: string;
+  objective: string;
+  dungeonId: string;
+  miles: number;
+  rewardGp: number;
+  deadlineId?: string;
+  completed?: boolean;
 }
 
 export interface Town {
@@ -321,6 +333,7 @@ export interface Town {
   ruler?: Npc;
   security?: Security;
   buildings: TownBuilding[];
+  hooks?: TownHook[];
 }
 
 const pick = <T,>(list: T[], rng: Rng): T => list[die(list.length, rng) - 1];

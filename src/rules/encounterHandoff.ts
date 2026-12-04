@@ -55,6 +55,7 @@ export interface EncounterHandoff {
   arrival?: { label: string; detail: string };
   treasureCr?: number;
   dungeonHoard?: { treasure?: TreasureRoll; claimed: boolean };
+  dungeonRoom?: { dungeonId: string; roomId: number };
   checkDetail?: string;
   attitude: EncounterResult['attitude'];
   fightOrFlight?: FightOrFlight;

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useGame, dispatch } from '../state/store';
 import * as E from '../state/engine';
-import { Card, Pill, Select, Toggle, Rule } from './common';
+import { Card, Num, Pill, Select, Text, Toggle, Rule } from './common';
+import { MeasureInput, useUnits } from './Measurements';
 import { goTo } from './nav';
 import { BUILDINGS, CRIME_EXAMPLE, SETTLEMENT_SIZE, buildingType, groupsOf, securityNotes, type StaffGroup, type Town, type TownBuilding } from '../rules/settlements';
 import { ALIGN_LABEL, statLine, type Npc } from '../rules/npcs';
@@ -100,15 +101,35 @@ function NpcPanel({ town, npc, refer, extra }: { town: Town; npc: Npc; refer: E.
 
 function BuildingLine({ town, b }: { town: Town; b: TownBuilding }) {
   const [open, setOpen] = useState(false);
+  const s = useGame();
+  const [operation, setOperation] = useState('');
+  const linked = E.townBusinessSites(s).find((entry) => entry.building.id === b.id);
+  const operations = s.businesses.filter((business) => !business.building).flatMap((business) => {
+    const sites = business.franchise?.sites ?? [{ id: '', name: business.name }];
+    return sites.map((site, index) => ({ businessId: business.id, branchId: index ? site.id : undefined,
+      value: `${business.id}:${site.id}`, label: index ? `${business.name} · ${site.name}` : business.name }));
+  });
+  const choice = operations.find((entry) => entry.value === operation);
   return (
     <div>
       <button className="ghost small" onClick={() => setOpen(!open)} aria-expanded={open}>
         {open ? '▾' : '▸'} {b.name}
       </button>{' '}
       <span className="muted">{b.keeper.name}</span>
+      {linked && <Pill tone="good">Party business</Pill>}
       {open && (
         <div style={{ paddingLeft: 16 }}>
           <NpcPanel town={town} npc={b.keeper} refer={{ building: b.id }} extra={b.staff?.length ? <div>Staff: {b.staff.map(staffLine).join('; ')}.</div> : null} />
+          {b.business ? <div className="btn-row tight">
+            {linked && <button className="ghost small" onClick={() => goTo('downtime')}>Business ledger · {linked.business.name}</button>}
+            <button className="small" onClick={() => dispatch((d, ctx) => E.linkTownBusiness(d, ctx, town.name, b.id))}>Unlink business</button>
+          </div> : s.settings.runningBusiness && operations.length > 0 && <div className="btn-row tight">
+            <Select label="Business or branch" value={operation} onChange={setOperation}
+              options={[{ value: '', label: 'Choose a business' }, ...operations]} />
+            <button className="small" disabled={!choice} onClick={() => {
+              if (choice) dispatch((d, ctx) => E.linkTownBusiness(d, ctx, town.name, b.id, choice.businessId, choice.branchId));
+            }}>Link this building</button>
+          </div>}
           <button className="ghost small" onClick={() => confirm(`Remove ${b.name}?`) && dispatch((st, cx) => E.removeTownBuilding(st, cx, town.name, b.id))}>
             Remove {b.name}
           </button>
@@ -116,6 +137,51 @@ function BuildingLine({ town, b }: { town: Town; b: TownBuilding }) {
       )}
     </div>
   );
+}
+
+function TownHooks({ town }: { town: Town }) {
+  const s = useGame();
+  const { measure } = useUnits();
+  const [issuer, setIssuer] = useState('');
+  const [objective, setObjective] = useState('');
+  const [dungeonId, setDungeonId] = useState('');
+  const [miles, setMiles] = useState(6);
+  const [rewardGp, setReward] = useState(0);
+  const [days, setDays] = useState(0);
+  const people = [...new Set([town.ruler?.name, ...(town.security?.officers ?? []).map((npc) => npc.name), ...town.buildings.map((b) => b.keeper.name)].filter((name): name is string => !!name))];
+  const dungeons = s.dungeons ?? [];
+  return <details>
+    <summary><b>Local adventure hooks</b> ({(town.hooks ?? []).filter((hook) => !hook.completed).length} open)</summary>
+    {(town.hooks ?? []).map((hook) => {
+      const dungeon = dungeons.find((site) => site.id === hook.dungeonId);
+      return <div key={hook.id} className="facility">
+        <p><b>{hook.issuer}</b> · {hook.objective} {hook.completed && <Pill tone="good">Complete</Pill>}</p>
+        <p className="small">{dungeon?.name ?? 'Missing dungeon'} · {measure(hook.miles, 'miles')}{hook.rewardGp > 0 && ` · ${hook.rewardGp} GP reward`}</p>
+        {!hook.completed && <div className="btn-row">
+          <button disabled={!dungeon || !!s.travel.destination || E.waitingForDeadline(s)} onClick={() => {
+            dispatch((d, ctx) => E.startTravel(d, ctx, { kind: 'dungeon', dungeonId: hook.dungeonId }, hook.miles));
+            goTo('travel');
+          }}>Set out for the dungeon</button>
+          <button onClick={() => dispatch((d, ctx) => E.completeTownHook(d, ctx, town.name, hook.id))}>Record completion{hook.rewardGp > 0 ? ' and pay reward' : ''}</button>
+        </div>}
+      </div>;
+    })}
+    {dungeons.length ? <form className="form-row" onSubmit={(event) => {
+      event.preventDefault();
+      dispatch((d, ctx) => E.addTownHook(d, ctx, town.name, { issuer, objective, dungeonId, miles, rewardGp }, days));
+      setObjective('');
+    }}>
+      <Select label="Quest giver" value={issuer} onChange={setIssuer} options={[{ value: '', label: 'Choose a local NPC' }, ...people.map((name) => ({ value: name, label: name }))]} />
+      <Text label="Job or rumor" value={objective} onChange={setObjective} wide />
+      {town.calamity && <button type="button" className="small ghost" onClick={() => setObjective(town.calamity!)}>Use current calamity</button>}
+      <Select label="Saved dungeon" value={dungeonId} onChange={setDungeonId}
+        options={[{ value: '', label: 'Choose a dungeon' }, ...dungeons.map((dungeon) => ({ value: dungeon.id, label: dungeon.name }))]} />
+      <MeasureInput label="Distance" unit="miles" value={miles} onChange={setMiles} min={0.01} step="any" />
+      <Num label="Reward" value={rewardGp} onChange={setReward} min={0} suffix="GP" />
+      <Num label="Deadline in days (0 for none)" value={days} onChange={(v) => setDays(Math.max(0, Math.round(v)))} min={0} width={3} />
+      <button type="submit" disabled={!issuer || !objective.trim() || !dungeonId || miles <= 0 || rewardGp < 0}>Add hook</button>
+    </form> : <p className="small muted">Generate a dungeon before adding a hook.</p>}
+  </details>;
 }
 
 function SecurityPanel({ town }: { town: Town }) {
@@ -178,7 +244,7 @@ function TownView({ town }: { town: Town }) {
       title={`${size.label} of ${town.name}`}
       className="span-2"
       actions={
-        <button className="ghost small" onClick={() => confirm(`Roll ${town.name} up again? Its buildings, people and details are replaced.`) && dispatch((st, cx) => E.rollTown(st, cx, town.size, town.water))}>
+        <button className="ghost small" onClick={() => confirm(`Roll ${town.name} up again? Its unlinked buildings, people and details are replaced.`) && dispatch((st, cx) => E.rollTown(st, cx, town.size, town.water))}>
           Roll again
         </button>
       }
@@ -220,6 +286,7 @@ function TownView({ town }: { town: Town }) {
           )}
         </li>
       </ul>
+      <TownHooks town={town} />
       {town.ruler && (
         <details>
           <summary>

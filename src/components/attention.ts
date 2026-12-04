@@ -60,9 +60,11 @@ export function attentionItems(s: State): AttentionItem[] {
     if (e.kind === 'light' && e.endsAt != null && e.endsAt - now <= 30 && e.endsAt > now) add({ id: `light-${e.id}`, tone: 'warn', text: `${e.name} goes out in ${formatDuration(e.endsAt - now)}`, tab: 'effects' });
   }
 
-  for (const st of s.journey) {
-    const open = (st.obstacles ?? []).filter((o) => !o.resolved);
-    if (!st.done && open.length) add({ id: `obst-${st.id}`, tone: 'warn', text: `${st.name}: ${open.length} obstacle(s) to resolve`, tab: 'travel' });
+  const trip = s.travel.destination;
+  if (trip && s.adventureState === 'travel' && !s.tacticalEncounter) {
+    const open = (trip.obstacles ?? []).filter((o) => !o.resolved);
+    if (open.length) add({ id: 'travel-obstacles', tone: 'warn', text: `${trip.name}: ${open.length} road obstacle(s) to resolve`, tab: 'travel' });
+    if (trip.discovery) add({ id: 'travel-discovery', tone: 'info', text: `Found ${trip.discovery.name} on the road. Decide whether to stop.`, tab: 'travel' });
   }
 
   for (const b of s.bastions) {

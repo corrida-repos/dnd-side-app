@@ -30,7 +30,7 @@ export function MapCommissionsCard({ offers = false }: { offers?: boolean }) {
           <button className="small" disabled={!open || !!s.tacticalEncounter}
             onClick={() => dispatch((st, cx) => E.acceptMapCommission(st, cx, wanted))}>Accept commission</button>
           {!open && <span className="small muted">The mapmaker is closed.</span>}
-        </div> : <p className="small muted">Plan a journey stage or bring a regional map to find a commission.</p>
+        </div> : <p className="small muted">Save a destination or bring a regional map to find a commission.</p>
       )}
       {orders.length > 0 && <ul className="plain">{orders.map((order) => <CommissionRow key={order.id} order={order} />)}</ul>}
       <Rule>Table rule: a mapmaker pays {fmtGp(MAP_COMMISSION_GP)} once per route in their settlement. Bring an accurate original, then spend one sheet and {COPY_MAP_MINUTES} minutes for a DC {COPY_MAP_DC} Intelligence check with Cartographer&apos;s Tools. The party keeps its original.</Rule>

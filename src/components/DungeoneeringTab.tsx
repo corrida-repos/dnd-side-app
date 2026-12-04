@@ -17,11 +17,22 @@ export function DungeoneeringTab() {
   const [selected, setSelected] = useState('');
   const [trap, setTrap] = useState<DungeonTrap>('hiddenPit');
   const [hazard, setHazard] = useState<HazardId>('brownMold');
-  const encounters = (s.encounterHandoffs ?? []).filter((e) => e.environment.activity === 'explore');
+  const encounters = (s.encounterHandoffs ?? []).filter((e) => e.environment.activity === 'explore' && !e.dungeonRoom);
   const encounter = encounters.find((e) => e.encounterId === selected) ?? encounters[0];
+  const hooks = (s.towns ?? []).flatMap((town) => (town.hooks ?? []).filter((hook) => hook.dungeonId === s.place.dungeonId && !hook.completed)
+    .map((hook) => ({ town, hook })));
   return (
     <div className="grid">
       <DungeonMap onTrap={setTrap} onHazard={setHazard} />
+      {!!hooks.length && <Card title="Linked settlement jobs">
+        {hooks.map(({ town, hook }) => <div key={hook.id}>
+          <p><b>{hook.issuer} · {town.name}</b> {hook.objective}</p>
+          <button disabled={!!s.travel.destination || E.waitingForDeadline(s)} onClick={() => {
+            dispatch((d, ctx) => E.startTravel(d, ctx, { kind: 'town', name: town.name }, hook.miles));
+            goTo('travel');
+          }}>Set out for {town.name}</button>
+        </div>)}
+      </Card>}
       <ExploreCard />
       <TrapCard trap={trap} setTrap={setTrap} />
       <HazardCard selection={{ id: hazard, onChange: setHazard }} />

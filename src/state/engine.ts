@@ -10,7 +10,7 @@ import { BRELAND, BRELAND_ROUTES, nextDeparture, type BrelishLocality } from '..
 import { audibleDistance, LOCK_DC, LOCK_MINUTES, monsterBehavior, NOISE, UNDERWATER_DISTANCE, type LockDetails, type Noise } from '../rules/exploration';
 import { rollBastionTreasure, rollTreasure, type TreasureItem, type TreasureRequest, type TreasureRoll } from '../rules/treasure';
 import { fightOrFlightText, type Disposition, type FightOrFlight, openingPositionText, type OpeningPosition, type TacticalCondition, type TacticalEncounter, type TacticalResult, type TacticalVitals } from '../rules/butler';
-import type { CampaignDeadline, CampaignSetting, LadderPos, TameTarget, ActiveEffect, Activity, AdventureState, CharacterSpell, InventoryItem, LogEntry, NpcLoyalty, NpcWagePayment, Ritual, Stash, VehicleDetails, Bastion, Business, Character, FacilityWork, Obstacle, Rival, Debt, Mark, Faction, ExhaustionCause, Facility, JourneyStage, MagicItem, Pace, PendingSave, Project, Recruit, SaveKind, Size, State, Tone } from './types';
+import type { CampaignDeadline, CampaignSetting, LadderPos, TameTarget, ActiveEffect, Activity, AdventureState, CharacterSpell, InventoryItem, LogEntry, NpcLoyalty, NpcWagePayment, Ritual, Stash, VehicleDetails, Bastion, Business, Character, FacilityWork, Obstacle, Rival, Debt, Mark, Faction, ExhaustionCause, Facility, JourneyStage, MagicItem, Pace, PendingSave, Project, Recruit, SaveKind, Size, State, Tone, TravelTarget, TravelDestination } from './types';
 import { BASIC_BUILD, BASTION_TURN_DAYS, defaultSize, ENLARGE, rollBastionEvent, SIZE_LABEL, SPECIAL_FACILITIES, type FacilitySize } from '../rules/bastion';
 import { d20, die, combineModes, rollDice, rollExpr, signed, type Rng, type RollMode } from '../rules/dice';
 import { CALENDARS, dateFromIndex, formatClock, formatDate, formatDuration, lightAt, sunriseMinutes } from '../rules/calendar';
@@ -19,7 +19,7 @@ import { DIVINATION_SPELLS, divinationFailChance, moonPhase, SPELLBOOK_REPLACE }
 import { illumination, passiveMod, sightFor, weatherObscures, type Vision } from '../rules/sight';
 import { LOST_RECHECK_DIE, navigationDC } from '../rules/navigation';
 import { CHART_DC, OVERDUE_NOTE, arrivalNote, intoTheUnknown, trueDistance } from '../rules/uncharted';
-import { TERRAIN, clampPace } from '../rules/terrain';
+import { TERRAIN, TERRAIN_FOR_CLIMATE, clampPace } from '../rules/terrain';
 import { readSky, SKY_DC } from '../rules/skyclock';
 import { HIRELING_ROLES, MESSENGER_GP_PER_MILE, type HirelingRole } from '../rules/hirelings';
 import { COMMS, commCost, commDelay, type CommMethod } from '../rules/comms';
@@ -95,7 +95,7 @@ import { sense, type SenseKey } from '../rules/senses';
 import * as Piety from '../rules/piety';
 import * as Priest from '../rules/priesthood';
 import * as Ladder from '../rules/ladders';
-import { buildTable, checkModifiers, encounterIntervalMinutes, naturalNeeded, nextEncounterMinutes, DANGER, DIFFICULTY_LABEL, firstSign, rollOnTable, wildernessOpening, SRD_POOL, BOOK_POOL, type CheckConditions, type Danger, type EncounterCreature, type EncounterResult, type EncounterTable, type Party } from '../rules/encounters';
+import { buildTable, checkModifiers, difficultyOf, encounterIntervalMinutes, naturalNeeded, nextEncounterMinutes, DANGER, DIFFICULTY_LABEL, firstSign, plural, rollAttitude, rollOnTable, wildernessOpening, xpFor, SRD_POOL, BOOK_POOL, type CheckConditions, type Danger, type EncounterCreature, type EncounterResult, type EncounterTable, type Party } from '../rules/encounters';
 import type { TerrainType } from '../rules/terrain';
 import { FESTERING_MEDICINE_DC, INJURIES, INJURY_MEDICINE_SUCCESSES, INJURY_REST_DAYS, INJURY_SPELLS, healsInjury, injuryFor, type InjuryKind } from '../rules/injuries';
 import { MADNESS, MADNESS_SAVE_DC, MADNESS_SPELLS, MADNESS_THRESHOLD, madnessEffect, type MadnessTier } from '../rules/madness';
@@ -105,7 +105,7 @@ import { DUE_PRESETS, GUILD_EXPULSION, PERIOD_DAYS, dueAmount, type DueKind, typ
 import { BRIBE_GP_PER_HEAT, CRIMES, HEAT_DECAY_PER_WEEK, RECOGNISE_ON, heatLevel, jailDaysFor, samePlace, type CrimeSeverity } from '../rules/notoriety';
 import { BOND_MAX, FAVOR_COOLDOWN_DAYS, NEGLECT_DAYS, attitudeOf, clampBond, favorDC } from '../rules/contacts';
 import { REPLY_DIE, newsDelay, type NewsRoute } from '../rules/letters';
-import { innPrices, townBuyers, townSells, townSpecials, arrivalLine, buildingType, generateTown, newBuilding, rollCalamity, rollFame, rollKeeper, rollLeader, rollRuler, rollTrait, sortBuildings, type Town } from '../rules/settlements';
+import { innPrices, townBuyers, townSells, townSpecials, arrivalLine, buildingType, generateTown, newBuilding, rollCalamity, rollFame, rollKeeper, rollLeader, rollRuler, rollTrait, sortBuildings, type Town, type TownBuilding, type TownHook } from '../rules/settlements';
 import { npcLine, rollName, rollNpc, rollNpcProfile, type Npc } from '../rules/npcs';
 import { COMMON_SPELL_REQUESTS, PASSAGE, SPELL_SERVICES, spellServiceAvailable, type Settlement } from '../rules/services';
 import { ITEM_PRICES } from '../rules/itemPrices';
@@ -224,9 +224,13 @@ function act<A extends unknown[]>(fn: (d: State, ctx: Ctx, ...args: A) => void) 
 }
 
 /** Change the management view without advancing time or resolving an encounter. */
-export const setAdventureState = act((d, _ctx, next: AdventureState | undefined, charId?: string) => {
+export const setAdventureState = act((d, ctx, next: AdventureState | undefined, charId?: string) => {
   const target = charId === undefined ? d : charById(d, charId);
   if (!target) return;
+  if (charId === undefined && next === 'travel' && d.travel.destination?.roadBeforeDungeon) {
+    resumeTravelMut(d, ctx);
+    return;
+  }
   if (next === undefined) delete target.adventureState;
   else target.adventureState = next;
 });
@@ -1493,7 +1497,7 @@ function reachCampaignDeadline(s: State, item: CampaignDeadline): void {
   log(s, `Campaign deadline: ${item.warning}`, 'warn');
 }
 
-export function advanceMut(s: State, ctx: Ctx, minutes: number, activity: Activity, opts: { exploring?: boolean; tactical?: boolean; combat?: boolean; travelHour?: boolean; encounterActivity?: 'travel'; onFoot?: boolean; stopForDeadline?: boolean } = {}): void {
+export function advanceMut(s: State, ctx: Ctx, minutes: number, activity: Activity, opts: { exploring?: boolean; tactical?: boolean; combat?: boolean; travelHour?: boolean; encounterActivity?: 'travel'; onFoot?: boolean; stopForDeadline?: boolean; stopForTravelSite?: boolean } = {}): void {
   if (opts.tactical && s.pauseForButler && s.tacticalEncounter) return;
   // Clock skips and resumable activities stop. Actions that apply a single result (such as cooking) finish as one operation.
   const canPause = opts.stopForDeadline || opts.tactical;
@@ -1544,6 +1548,7 @@ export function advanceMut(s: State, ctx: Ctx, minutes: number, activity: Activi
         s.tacticalRemainingMinutes = remaining;
         break;
       }
+      if (opts.stopForTravelSite && s.travel.destination?.discovery) break;
     }
     if (canPause && next > 0 && waitingForDeadline(s)) break;
   }
@@ -2037,7 +2042,109 @@ function navigate(s: State, ctx: Ctx, nav: Character, pace: Pace): boolean | nul
   return ok;
 }
 
-export const travel = act((d, ctx, o: TravelOpts) => travelMut(d, ctx, o));
+/** Begin one trip to a named location. Distance is tracked in rules miles. */
+export const startTravel = act((d, ctx, target: TravelTarget, miles: number) => {
+  if (d.tacticalEncounter || d.travel.destination || waitingForDeadline(d) || !Number.isFinite(miles) || miles <= 0) return;
+  const name = target.kind === 'dungeon' ? d.dungeons?.find((entry) => entry.id === target.dungeonId)?.name
+    : target.kind === 'town' ? townNamed(d, target.name)?.name ?? target.name.trim() : target.name.trim();
+  if (!name) return;
+  setTownModeMut(d, 'active');
+  breakCamp(d, ctx);
+  if (d.place.dungeonId && d.place.terrain === 'underdark') {
+    Object.assign(d.place, d.place.dungeonApproach ?? { terrain: TERRAIN_FOR_CLIMATE[d.place.climate] });
+  }
+  setTravelPlace(d, `On the way to ${name}`, false);
+  d.adventureState = 'travel';
+  d.travel.destination = { target, name, miles, remainingMiles: miles };
+  log(d, `The party sets out for ${name}, ${miles} miles away.`);
+});
+
+function setTravelPlace(d: State, name: string, settlement: boolean, dungeonId?: string): void {
+  if (dungeonId && !d.place.dungeonId) {
+    const { terrain, onRoute, goodRoad } = d.place;
+    d.place.dungeonApproach = { terrain, onRoute, goodRoad };
+  } else if (!dungeonId) delete d.place.dungeonApproach;
+  Object.assign(d.place, { name, settlement, dungeonId, shelter: dungeonId ? 'cave' : 'none', waterSource: settlement, waterQuality: settlement ? 'clean' : 'questionable' });
+  delete d.place.underwaterVisibility;
+  clearEncounterCampConditions(d.place);
+  if (dungeonId) Object.assign(d.place, { terrain: 'underdark', onRoute: false, goodRoad: false });
+  else if (settlement) Object.assign(d.place, { terrain: 'urban', onRoute: true, goodRoad: true });
+  else if (d.place.terrain === 'urban') d.place.terrain = TERRAIN_FOR_CLIMATE[d.place.climate];
+}
+
+export const stopTravel = act((d) => {
+  if (d.tacticalEncounter || !d.travel.destination) return;
+  delete d.travel.destination;
+  d.adventureState = d.place.dungeonId ? 'dungeoneering' : d.place.settlement ? 'town' : 'nature';
+  delete d.travel.reconAdvantage;
+  log(d, 'The party ends the trip here.');
+});
+
+function resumeTravelMut(d: State, ctx: Ctx): void {
+  const trip = d.travel.destination;
+  if (!trip || d.tacticalEncounter) return;
+  if (trip.roadBeforeDungeon) {
+    breakCamp(d, ctx);
+    d.place = trip.roadBeforeDungeon;
+    delete trip.roadBeforeDungeon;
+    ensureWeather(d, ctx);
+  }
+  d.adventureState = 'travel';
+  log(d, `The party resumes its trip to ${trip.name}.`);
+  arriveFromTravel(d);
+}
+
+export const resumeTravel = act(resumeTravelMut);
+
+export const recordTravelDiscovery = act((d, _ctx, name: string, theme: DungeonTheme) => {
+  const trip = d.travel.destination;
+  if (!trip || d.adventureState !== 'travel' || d.tacticalEncounter || trip.discovery || !name.trim() || !Object.hasOwn(DUNGEON_THEMES, theme)) return;
+  trip.discovery = { name: name.trim(), theme };
+  log(d, `The party finds ${trip.discovery.name} along the way.`);
+});
+
+export const decideTravelDiscovery = act((d, ctx, explore: boolean) => {
+  const trip = d.travel.destination;
+  const discovery = trip?.discovery;
+  if (!trip || !discovery || d.tacticalEncounter || waitingForDeadline(d)) return;
+  delete trip.discovery;
+  (trip.seenSites ??= []).push(discovery.name);
+  if (!explore) {
+    log(d, `The party passes by ${discovery.name}.`);
+    arriveFromTravel(d);
+    return;
+  }
+  const dungeon = createDungeonMut(d, ctx, discovery.name, discovery.theme, 8);
+  breakCamp(d, ctx);
+  trip.roadBeforeDungeon = { ...d.place };
+  setTravelPlace(d, dungeon.name, false, dungeon.id);
+  d.adventureState = 'dungeoneering';
+  log(d, `The party stops to explore ${dungeon.name}.`);
+});
+
+function arriveFromTravel(d: State): void {
+  const trip = d.travel.destination;
+  if (!trip || trip.remainingMiles > 0 || trip.discovery || trip.roadBeforeDungeon) return;
+  const dungeonId = trip.target.kind === 'dungeon' ? trip.target.dungeonId : undefined;
+  const settlement = trip.target.kind === 'town';
+  setTravelPlace(d, trip.name, settlement, dungeonId);
+  delete d.travel.destination;
+  delete d.travel.reconAdvantage;
+  delete d.tacticalRemainingMinutes;
+  d.travel.lost = false;
+  d.travel.milesOffCourse = 0;
+  d.travel.lostRecheckIn = 0;
+  d.adventureState = dungeonId ? 'dungeoneering' : settlement ? 'town' : 'nature';
+  log(d, `The party reaches ${trip.name}.`, 'good');
+}
+
+export const travel = act((d, ctx, o: TravelOpts) => {
+  const trip = d.travel.destination;
+  if (trip && (d.adventureState !== 'travel' || d.tacticalEncounter || trip.discovery || trip.roadBeforeDungeon)) return;
+  if (!Number.isFinite(o.hours) || o.hours <= 0) return;
+  travelMut(d, ctx, o, trip);
+  if (trip) arriveFromTravel(d);
+});
 
 function clearEncounterCampConditions(place: State['place']): void {
   delete place.encounterStuck;
@@ -2045,7 +2152,7 @@ function clearEncounterCampConditions(place: State['place']): void {
   delete place.encounterConcealedCave;
 }
 
-function travelMut(d: State, ctx: Ctx, o: TravelOpts): number {
+function travelMut(d: State, ctx: Ctx, o: TravelOpts, trip?: TravelDestination): number {
   if (waitingForDeadline(d)) return 0;
   if (d.pauseForButler && d.tacticalEncounter) return 0;
   const vessel = o.vesselId ? d.stashes.find((x) => x.id === o.vesselId && canTravelAboard(x)) : undefined;
@@ -2058,7 +2165,7 @@ function travelMut(d: State, ctx: Ctx, o: TravelOpts): number {
   for (const c of d.characters) if (c.lodging && !c.lodging.place) c.lodging = null;
   if (vessel) {
     const started = absNow(d);
-    const miles = sail(d, ctx, vessel, o);
+    const miles = sail(d, ctx, vessel, o, trip);
     workOnArtDuringTravel(d, o, Math.floor((absNow(d) - started) / 60), o.navigatorId ?? d.travel.navigatorId, true);
     return miles;
   }
@@ -2121,21 +2228,25 @@ function travelMut(d: State, ctx: Ctx, o: TravelOpts): number {
       log(d, 'Darkness falls and not everyone can see in it. With no lit Torch, Lantern or light spell (light one on the Effects & Ailments tab), the party picks its way forward at a Slow pace (table rule).', 'warn');
     }
     const onFoot = !o.flying && !(gallop && i === 0);
+    const onCourse = !d.travel.lost;
+    const burst = gallop && i === 0 ? 2 : 1;
+    const speed = (blind ? PACES.slow.mph : p.mph) * (o.difficult ? 0.5 : 1) * burst;
     const start = absNow(d);
-    advanceMut(d, ctx, 60, 'travel', { travelHour: !!d.pauseForButler, onFoot, stopForDeadline: true });
+    const legMinutes = trip && onCourse ? Math.max(1, Math.min(60, Math.ceil(trip.remainingMiles / speed * 60 - 1e-8))) : 60;
+    advanceMut(d, ctx, legMinutes, 'travel', { tactical: !!trip, travelHour: !trip && !!d.pauseForButler, onFoot, stopForDeadline: true, stopForTravelSite: !!trip });
     const hours = (absNow(d) - start) / 60;
     if (!hours) break;
     traveledHours += hours;
     clearEncounterCampConditions(d.place);
     const previousHours = Math.floor(d.travel.hoursToday + 1e-8);
     d.travel.hoursToday += hours * (altitude ? 2 : 1);
-    const burst = gallop && i === 0 ? 2 : 1;
     if (burst === 2) {
       d.travel.gallopUsed = true;
       log(d, `The mounts gallop for ${formatDuration(Math.round(hours * 60))}, covering twice the distance.`);
     }
-    const step = (blind ? PACES.slow.mph : p.mph) * (o.difficult ? 0.5 : 1) * burst * hours;
+    const step = trip && onCourse ? Math.min(trip.remainingMiles, speed * hours) : speed * hours;
     miles += step;
+    if (trip && onCourse) trip.remainingMiles = Math.max(0, trip.remainingMiles - step);
     if (d.travel.lost) {
       offCourse += step;
       d.travel.lostRecheckIn -= hours;
@@ -2155,12 +2266,17 @@ function travelMut(d: State, ctx: Ctx, o: TravelOpts): number {
         if (alive(c) && mountWithParty(c)) requestSave(d, ctx, c, 'march', dc, 'normal', `a forced march (hour ${marchHour})`);
       }
     }
-    if (d.pauseForButler && d.settings.encounters) {
+    if (!trip && d.pauseForButler && d.settings.encounters) {
       overlandEncounterClock(d, ctx, hours * 60, 'travel', true, onFoot);
       if (d.tacticalEncounter) {
         d.tacticalRemainingMinutes = (o.hours - traveledHours) * 60;
         break;
       }
+    }
+    if (trip && d.tacticalEncounter) d.tacticalRemainingMinutes = Math.round((o.hours - traveledHours) * 60);
+    if (trip && (trip.remainingMiles <= 1e-8 || trip.discovery || d.tacticalEncounter)) {
+      if (trip.remainingMiles <= 1e-8) trip.remainingMiles = 0;
+      break;
     }
     if (waitingForDeadline(d)) break;
   }
@@ -2186,7 +2302,7 @@ function travelMut(d: State, ctx: Ctx, o: TravelOpts): number {
 export const STORM_AT_SEA_DC = 15;
 
 /** Travel aboard a vessel: its own speed, no travel pace, and no forced march (the crew works in shifts). */
-function sail(d: State, ctx: Ctx, v: Stash, o: TravelOpts): number {
+function sail(d: State, ctx: Ctx, v: Stash, o: TravelOpts, trip?: TravelDestination): number {
   const { mph, note } = vesselSpeed(d, v, o);
   if (mph <= 0) {
     log(d, `The ${v.name} goes nowhere: ${note}.`, 'warn');
@@ -2194,10 +2310,11 @@ function sail(d: State, ctx: Ctx, v: Stash, o: TravelOpts): number {
   }
   log(d, `Aboard the ${v.name}, the party travels for ${o.hours} hour(s) at ${mph} mph${note ? ` (${note})` : ''}.`);
   const start = absNow(d);
-  advanceMut(d, ctx, o.hours * 60, 'camp', { tactical: true, encounterActivity: 'travel' });
+  const minutes = trip ? Math.max(1, Math.min(o.hours * 60, Math.ceil(trip.remainingMiles / mph * 60 - 1e-8))) : o.hours * 60;
+  advanceMut(d, ctx, minutes, 'camp', { tactical: true, encounterActivity: 'travel', stopForTravelSite: !!trip });
   const hours = (absNow(d) - start) / 60;
   if (hours > 0) clearEncounterCampConditions(d.place);
-  let miles = Math.round(mph * hours * 10) / 10;
+  let miles = trip ? mph * hours : Math.round(mph * hours * 10) / 10;
   const mode = transportMode(v);
   if (mode === 'sea' && d.settings.stormsAtSea && d.weather.wind === 'strong' && d.weather.precip === 'heavy') {
     const helm = activeNavigator(d, d.travel.navigatorId);
@@ -2208,12 +2325,17 @@ function sail(d: State, ctx: Ctx, v: Stash, o: TravelOpts): number {
     if (total >= STORM_AT_SEA_DC) {
       log(d, `A storm lashes the ${v.name}. ${helm?.name ?? 'The crew'} keeps her on course: Wisdom (Survival) ${total} against DC ${STORM_AT_SEA_DC}${crew ? ` (+${crew} from the hired sailors)` : ''}.`, 'good');
     } else {
-      miles = Math.round(miles * 5) / 10;
+      miles = trip ? miles / 2 : Math.round(miles * 5) / 10;
       log(d, `A storm lashes the ${v.name} and drives her off course: Wisdom (Survival) ${total} against DC ${STORM_AT_SEA_DC}. Only half the distance counts (table rule).`, 'warn');
     }
   }
+  if (trip) {
+    miles = Math.min(trip.remainingMiles, miles);
+    trip.remainingMiles = Math.max(0, trip.remainingMiles - miles);
+    if (trip.remainingMiles <= 1e-8) trip.remainingMiles = 0;
+  }
   d.travel.milesToday += miles;
-  log(d, `The ${v.name} covers ${miles} miles.`);
+  log(d, `The ${v.name} covers ${+miles.toFixed(2)} miles.`);
   wearFromTravel(d, hours, mode !== 'land');
   if (mode !== 'land') hullWear(d, v, hours, d.weather.wind === 'strong' && d.weather.precip === 'heavy');
   return miles;
@@ -3684,17 +3806,17 @@ export const factionSupply = act((d, _ctx, charId: string, name: string, rarity:
 
 // ---------------------------------------------------------------- journey obstacles
 
-export const addObstacle = act((d, _ctx, stageId: string, preset: Omit<Obstacle, 'id'>) => {
-  const st = d.journey.find((x) => x.id === stageId);
+export const addObstacle = act((d, _ctx, stageId: string | null, preset: Omit<Obstacle, 'id'>) => {
+  const st = stageId === null ? d.travel.destination : d.journey.find((x) => x.id === stageId);
   if (!st) return;
   st.obstacles = [...(st.obstacles ?? []), { id: uid(), ...preset }];
 });
 
 /** Tries to get past an obstacle: one leader's check, or a group check where half or more must succeed (2024 PHB). */
-export const resolveObstacle = act((d, ctx, stageId: string, obstacleId: string, bonus: number, leaderId: string | null) => {
-  const st = d.journey.find((x) => x.id === stageId);
+export const resolveObstacle = act((d, ctx, stageId: string | null, obstacleId: string, bonus: number, leaderId: string | null) => {
+  const st = stageId === null ? d.travel.destination : d.journey.find((x) => x.id === stageId);
   const ob = st?.obstacles?.find((x) => x.id === obstacleId);
-  if (!st || !ob || ob.resolved) return;
+  if (!st || !ob || ob.resolved || (stageId === null && (d.adventureState !== 'travel' || d.tacticalEncounter || waitingForDeadline(d)))) return;
   const travelers = d.characters.filter((c) => mountWithParty(c) && alive(c) && !c.dying && !c.stable);
   const rollers = ob.group ? travelers : travelers.filter((c) => c.id === leaderId).slice(0, 1);
   if (!rollers.length) return;
@@ -3890,10 +4012,14 @@ function recordRivalAction(s: State, rival: Rival, text: string, mode: RivalMove
   log(s, `Rival: ${rival.name}. ${mode === 'scene' ? 'Direct scene' : 'Background move'}: ${text}${outcome ? ` Outcome: ${outcome}` : ''}`, 'warn');
 }
 
-export const recordRivalMove = act((d, _ctx, id: string, text: string, mode: RivalMoveMode, outcome: string) => {
+export const recordRivalMove = act((d, _ctx, id: string, text: string, mode: RivalMoveMode, outcome: string, buildingId?: string, sabotage = false) => {
   const rival = d.rivals.find((entry) => entry.id === id && entry.active);
   if (!rival || !text.trim() || (mode !== 'scene' && mode !== 'background')) return;
-  recordRivalAction(d, rival, text.trim(), mode, outcome.trim() || undefined);
+  const site = buildingId ? townBusinessSites(d).find((entry) => entry.building.id === buildingId) : undefined;
+  const target = site ? `${site.building.name} in ${site.town.name}` : undefined;
+  if (site && sabotage) site.business.sabotaged = true;
+  const consequence = [outcome.trim(), site && sabotage ? `${site.business.name} takes −10 on its next operating roll.` : ''].filter(Boolean).join(' ');
+  recordRivalAction(d, rival, target ? `${text.trim()} [${target}]` : text.trim(), mode, consequence || undefined);
   if (mode === 'scene') setTownModeMut(d, 'active');
 });
 
@@ -5004,6 +5130,8 @@ function mayOperateFacility(s: State, site: BastionBusinessSite): boolean {
 }
 
 export function canRunBusinessHere(s: State, business: Business): boolean {
+  const premises = townBusinessSites(s).find((entry) => entry.business.id === business.id && !entry.building.business?.branchId);
+  if (premises && (!s.place.settlement || !samePlace(premises.town.name, s.place.name))) return false;
   if (!business.facilitySite) return true;
   return mayOperateFacility(s, business.facilitySite) && bastionBusinessLocation(s, business.facilitySite)?.bastion.distanceMiles === 0;
 }
@@ -6673,22 +6801,76 @@ export const explorationTurn = act((d, ctx, what: string) => {
 });
 
 export const createDungeon = act((d, ctx, name: string, theme: DungeonTheme, size: number) => {
-  if (!Object.hasOwn(DUNGEON_THEMES, theme)) return;
-  const table = encounterTable(d, 'underdark');
-  const creatures = table.rows.filter((row) => row.creature);
-  const dungeon = generateDungeon(ctx.rng, uid(), name, theme, size, () => {
-    if (!creatures.length) return undefined;
-    const row = creatures[die(creatures.length, ctx.rng) - 1];
-    return rollOnTable({ ...table, rows: [{ ...row, from: 1, to: 100 }] }, ctx.rng)?.summary;
-  });
+  if (Object.hasOwn(DUNGEON_THEMES, theme)) createDungeonMut(d, ctx, name, theme, size);
+});
+
+function createDungeonMut(d: State, ctx: Ctx, name: string, theme: DungeonTheme, size: number) {
+  const dungeon = generateDungeon(ctx.rng, uid(), name, theme, size, () => rollDungeonOccupants(d, ctx));
   (d.dungeons ??= []).unshift(dungeon);
   log(d, `${dungeon.name} is mapped with ${dungeon.rooms.length} rooms.`);
+  return dungeon;
+}
+
+function rollDungeonOccupants(d: State, ctx: Ctx): EncounterResult | undefined {
+  const table = encounterTable(d, 'underdark');
+  const creatures = table.rows.filter((row) => row.creature);
+  if (!creatures.length) return;
+  const row = creatures[die(creatures.length, ctx.rng) - 1];
+  return rollOnTable({ ...table, rows: [{ ...row, from: 1, to: 100 }] }, ctx.rng) ?? undefined;
+}
+
+/** Older room saves have only the generated group description. Recover it when the creatures are still in the catalog. */
+function restoreDungeonOccupants(d: State, ctx: Ctx, summary: string): EncounterResult | undefined {
+  const parsed = summary.match(/^(\d+) (.+?)(?: with (\d+) (.+))?$/);
+  if (!parsed) return;
+  const count = Number(parsed[1]);
+  const followerCount = Number(parsed[3]) || undefined;
+  const catalog = encounterPool(d);
+  const match = (name: string, n: number) => catalog.find((creature) => (n === 1 ? creature.name : plural(creature.name)) === name);
+  const creature = match(parsed[2], count);
+  const follower = followerCount && match(parsed[4], followerCount);
+  if (!creature || (followerCount && !follower) || count < 1 || count + (followerCount ?? 0) > 250) return;
+  const xp = count * xpFor(creature.cr) + (follower && followerCount ? followerCount * xpFor(follower.cr) : 0);
+  return {
+    roll: 0, summary, count, followerCount, xp, attitude: rollAttitude(creature, ctx.rng),
+    row: { from: 1, to: 100, kind: 'creature', text: summary, creature, count: String(count),
+      followers: follower ? { creature: follower, count: String(followerCount) } : undefined },
+    distanceFt: 60, distanceExpr: 'within the chamber',
+  };
+}
+
+export const openDungeonRoomEncounter = act((d, ctx, dungeonId: string, roomId: number) => {
+  const dungeon = d.dungeons?.find((entry) => entry.id === dungeonId);
+  const room = dungeon?.rooms.find((entry) => entry.id === roomId);
+  if (!dungeon || !room?.visited || room.encounterResolved || d.tacticalEncounter) return;
+  if (!['Dominant inhabitant', 'Ally or pet', 'Wandering creature'].includes(room.stock)) return;
+  if (d.place.dungeonId !== dungeonId) {
+    if (d.adventureState !== 'dungeoneering' || (d.travel.destination && !d.travel.destination.roadBeforeDungeon)) return;
+    setTravelPlace(d, dungeon.name, false, dungeonId);
+  }
+  if (room.encounterId) {
+    const saved = d.encounterHandoffs?.find((entry) => entry.encounterId === room.encounterId);
+    if (saved && !d.resolvedTacticalEncounters?.includes(saved.encounterId)) d.tacticalEncounter = tacticalFromHandoff(saved);
+    return;
+  }
+  const encounter = room.stockedEncounter ?? (room.occupants ? restoreDungeonOccupants(d, ctx, room.occupants) : undefined) ?? rollDungeonOccupants(d, ctx);
+  if (!encounter) return void log(d, 'No creatures are available in the dungeon encounter table.', 'warn');
+  room.stockedEncounter = encounter;
+  room.occupants = encounter.summary;
+  const scene = { ...encounter, distanceFt: Math.min(Math.max(room.width, room.length), encounter.distanceFt), distanceExpr: 'within the chamber' };
+  const snapshot = resolveEncounter(d, ctx, 'explore', `${dungeon.name}, room ${room.id}: ${room.name}`, true, false, scene);
+  if (snapshot) {
+    snapshot.dungeonRoom = { dungeonId, roomId };
+    room.encounterId = snapshot.encounterId;
+  }
 });
 
 export const exploreDungeonRoom = act((d, ctx, dungeonId: string, roomId: number) => {
   const dungeon = d.dungeons?.find((x) => x.id === dungeonId);
   const room = dungeon?.rooms.find((x) => x.id === roomId);
-  if (!dungeon || !room) return;
+  if (!dungeon || !room || d.tacticalEncounter) return;
+  if (d.adventureState === 'dungeoneering' && d.place.dungeonId !== dungeonId
+    && (!d.travel.destination || d.travel.destination.roadBeforeDungeon)) setTravelPlace(d, dungeon.name, false, dungeonId);
   const before = absNow(d);
   Object.assign(d, explorationTurn(d, ctx, `${dungeon.name}, room ${room.id}: ${room.name}`));
   if (absNow(d) - before >= EXPLORATION_TURN_MINUTES) {
@@ -7038,12 +7220,12 @@ export function currentAffinities(s: State): Affinity[] {
 
 /** Someone in the party carries a map of the current place (2024 PHB Map: +5 to Wisdom (Survival) checks to find the way there). */
 export function partyHasMapHere(s: State): boolean {
-  return s.characters.some((c) => c.inventory.some((i) => isMapOf(i.name, s.place.name)));
+  return mapHereName(s) !== null;
 }
 
 /** The map that helps find the way right now: of the current place, or of the journey stage being travelled. */
 function mapHereName(s: State): string | null {
-  for (const where of [s.place.name, s.travel.stageName]) {
+  for (const where of [s.place.name, s.travel.stageName ?? (s.adventureState === 'travel' ? s.travel.destination?.name : undefined)]) {
     if (where == null) continue;
     const item = s.characters.flatMap((c) => c.inventory).find((i) => isMapOf(i.name, where));
     if (item) return item.name;
@@ -7093,7 +7275,7 @@ export const draftMap = act((d, ctx, charId: string, useTools: boolean, bonus: n
   if (!c) return;
   if (useTools && !c.inventory.some((i) => CARTOGRAPHER.test(i.name))) return void log(d, `${c.name} has no Cartographer's Tools.`, 'warn');
   if (!useTools && !d.settings.improvised) return void log(d, `${c.name} needs Cartographer's Tools to draft a map (improvised attempts are off).`, 'warn');
-  const name = mapName(d.place.name);
+  const name = mapName(d.adventureState === 'travel' ? d.travel.destination?.name ?? d.place.name : d.place.name);
   if (partyHasMapHere(d)) return void log(d, `The party already has a ${name}.`);
   advanceMut(d, ctx, MAP_MINUTES * (useTools ? 1 : IMPROVISED_TIME), 'camp');
   const dc = useTools ? MAP_DC : IMPROVISED_MAP_DC;
@@ -8218,9 +8400,25 @@ function awardTreasure(d: State, holder: NonNullable<ReturnType<typeof holderOf>
 
 export const rollDungeonHoard = act((d, ctx, encounterId: string, request: Extract<TreasureRequest, { kind: 'hoard' }>) => {
   const snapshot = d.encounterHandoffs?.find((e) => e.encounterId === encounterId && e.environment.activity === 'explore');
-  if (!snapshot || snapshot.dungeonHoard) return;
+  if (!snapshot || snapshot.dungeonHoard || snapshot.dungeonRoom) return;
   snapshot.dungeonHoard = { treasure: rollTreasure(request, ctx.rng), claimed: false };
   log(d, `A hoard is recorded for ${snapshot.summary} at ${snapshot.environment.place}.`);
+});
+
+export const rollDungeonRoomTreasure = act((d, ctx, dungeonId: string, roomId: number, request: TreasureRequest) => {
+  const room = d.dungeons?.find((entry) => entry.id === dungeonId)?.rooms.find((entry) => entry.id === roomId);
+  if (!room?.visited || !room.treasure || room.loot || request.kind !== (room.treasure === 'Hoard' ? 'hoard' : 'individual')) return;
+  room.loot = { treasure: rollTreasure(request, ctx.rng), claimed: false };
+  log(d, `Treasure is recorded for room ${room.id}: ${room.name}.`);
+});
+
+export const claimDungeonRoomTreasure = act((d, _ctx, dungeonId: string, roomId: number, recipient: Holder) => {
+  const loot = d.dungeons?.find((entry) => entry.id === dungeonId)?.rooms.find((entry) => entry.id === roomId)?.loot;
+  const holder = holderOf(d, recipient);
+  if (!loot?.treasure || loot.claimed || !holder || holder.char?.kind === 'mount') return;
+  awardTreasure(d, holder, loot.treasure);
+  loot.claimed = true;
+  delete loot.treasure;
 });
 
 export const claimDungeonHoard = act((d, _ctx, encounterId: string, recipient: Holder) => {
@@ -8954,7 +9152,7 @@ function overlandEncounterClock(s: State, ctx: Ctx, step: number, activity: 'tra
   while (s.encounterClock >= every) {
     s.encounterClock -= every;
     encounterCheck(s, ctx, activity, false, tactical, onFoot);
-    if (tactical && s.tacticalEncounter) break;
+    if ((tactical && s.tacticalEncounter) || (activity === 'travel' && s.travel.destination?.discovery)) break;
   }
 }
 
@@ -9128,7 +9326,9 @@ function captureEncounter(s: State, result: EncounterResult, creature: Encounter
   (s.encounterHandoffs ??= []).unshift(snapshot);
   // Keep the twelve latest encounters and any older encounters with loot waiting to be claimed.
   if (s.encounterHandoffs.length > 12) {
-    s.encounterHandoffs = s.encounterHandoffs.filter((entry, i) => i < 12 || !!entry.dungeonHoard?.treasure);
+    const activeRooms = new Set(s.dungeons?.flatMap((site) =>
+      site.rooms.filter((room) => !room.encounterResolved).map((room) => room.encounterId)));
+    s.encounterHandoffs = s.encounterHandoffs.filter((entry, i) => i < 12 || entry.dungeonHoard?.treasure || activeRooms.has(entry.encounterId));
   }
   return snapshot;
 }
@@ -9208,15 +9408,20 @@ export const decideFightOrFlight = act((d, ctx, encounterId: string, choice: Fig
 
 export const dismissTacticalEncounter = act((d, _ctx, disposition?: Disposition) => {
   if (d.tacticalEncounter && disposition) {
-    recordTacticalResolution(d, d.tacticalEncounter.id);
+    recordTacticalResolution(d, d.tacticalEncounter.id, disposition);
     log(d, `${d.tacticalEncounter.title}: ${disposition}.`, 'info');
   }
   delete d.tacticalEncounter;
   delete d.tacticalRemainingMinutes;
 });
 
-function recordTacticalResolution(s: State, encounterId: string): void {
+function recordTacticalResolution(s: State, encounterId: string, disposition?: Disposition): void {
   s.resolvedTacticalEncounters = [...(s.resolvedTacticalEncounters ?? []), encounterId].slice(-100);
+  const ref = s.encounterHandoffs?.find((entry) => entry.encounterId === encounterId)?.dungeonRoom;
+  const room = ref && s.dungeons?.find((entry) => entry.id === ref.dungeonId)?.rooms.find((entry) => entry.id === ref.roomId);
+  if (!room) return;
+  if (disposition === 'Party withdrew' || disposition === 'Encounter unresolved') delete room.encounterId;
+  else room.encounterResolved = true;
 }
 
 export function tacticalResultProblem(s: State, result: TacticalResult): string | undefined {
@@ -9303,7 +9508,7 @@ export const applyTacticalResult = act((d, ctx, result: TacticalResult) => {
       });
     }
   }
-  recordTacticalResolution(d, encounter.id);
+  recordTacticalResolution(d, encounter.id, result.disposition);
   d.appliedTacticalResults = [...(d.appliedTacticalResults ?? []), result.id].slice(-100);
   log(d, `Encounter concluded after ${result.elapsedSeconds} seconds: ${encounter.title}${result.disposition ? ` (${result.disposition})` : ''}.`, 'info');
   if (encounter.activity === 'rest') log(d, 'The rest was interrupted. Review when the party can rest again.', 'warn');
@@ -9311,10 +9516,11 @@ export const applyTacticalResult = act((d, ctx, result: TacticalResult) => {
   delete d.tacticalRemainingMinutes;
 });
 
-export function resolveEncounter(s: State, ctx: Ctx, activity: CheckConditions['activity'], checkDetail?: string, tactical = false, onFoot = activity === 'travel'): void {
+export function resolveEncounter(s: State, ctx: Ctx, activity: CheckConditions['activity'], checkDetail?: string, tactical = false, onFoot = activity === 'travel', stocked?: EncounterResult): EncounterHandoff | undefined {
   const table = encounterTable(s);
   const underwater = s.place.underwaterVisibility;
-  const res = rollOnTable(table, ctx.rng, underwater ? UNDERWATER_DISTANCE[underwater]?.feet : undefined);
+  const res = stocked ? { ...stocked, difficulty: difficultyOf(stocked.xp ?? 0, table.party) }
+    : rollOnTable(table, ctx.rng, underwater ? UNDERWATER_DISTANCE[underwater]?.feet : undefined);
   if (!res) {
     log(s, 'Random encounter, but the table is empty: switch on the SRD creatures or more books in the Encounters tab.', 'warn');
     return;
@@ -9323,7 +9529,7 @@ export function resolveEncounter(s: State, ctx: Ctx, activity: CheckConditions['
   const watchers = activity === 'rest' ? onWatchNow(s) : [];
   const when = `${ACTIVITY_WHEN[activity]} at ${formatClock(s.minutes % MIN_PER_DAY)}`;
   const watchNote = activity === 'rest' ? (watchers.length ? ` On watch: ${watchers.map((c) => `${c.name} (passive Perception ${c.passivePerception})`).join(', ')}.` : ' Nobody is on watch.') : '';
-  const head = `Random encounter ${when}${checkDetail ? ` (${checkDetail})` : ''}. d100 = ${res.roll}:`;
+  const head = stocked ? `Dungeon encounter in ${checkDetail}:` : `Random encounter ${when}${checkDetail ? ` (${checkDetail})` : ''}. d100 = ${res.roll}:`;
   // Table rule: in daylight outdoors, someone awake with a Spyglass spots them at twice the distance.
   const lookouts = (activity === 'rest' ? watchers : s.characters.filter((x) => x.kind !== 'mount' && alive(x) && !x.dying && !x.stable)).filter((x) => x.inventory.some((i) => SPYGLASS.test(i.name)));
   if (lookouts.length && !night && !isUnderground(s) && !underwater) {
@@ -9331,6 +9537,10 @@ export function resolveEncounter(s: State, ctx: Ctx, activity: CheckConditions['
     res.distanceExpr = `${res.distanceExpr}, doubled: ${lookouts[0].name} spots them through a Spyglass (table rule)`;
   }
   if (res.row.kind === 'peaceful' || !res.row.creature) {
+    const trip = s.travel.destination;
+    if (activity === 'travel' && s.adventureState === 'travel' && trip && !trip.discovery && res.row.site && !trip.seenSites?.includes(res.row.site.name)) {
+      trip.discovery = { ...res.row.site };
+    }
     log(s, `${head} ${res.row.text}. About ${res.distanceFt} feet away.${watchNote}`, 'info');
     return;
   }
@@ -9371,6 +9581,7 @@ export function resolveEncounter(s: State, ctx: Ctx, activity: CheckConditions['
       : firstSign(c.type, night);
   log(s, dm + arrival + positions + portrayal, res.attitude?.attitude === 'Hostile' ? 'bad' : 'warn', { charIds: watchers.map((w) => w.id), status: false, sense: predicate });
   for (const w of watchers) s.statusLog.unshift({ id: uid(), stamp: stamp(s), at: absNow(s), charId: w.id, kind: 'encounter', text: `On watch, ${w.name} spots ${res.summary}.`, sense: predicate, tone: 'warn' });
+  return snapshot;
 }
 
 export const rollAudibleDistance = act((d, ctx, noise: Noise) => {
@@ -10599,9 +10810,79 @@ export const currentTown = (s: State): Town | undefined => (s.place.settlement ?
 
 const townNamed = (d: State, name: string): Town | undefined => (d.towns ?? []).find((t) => samePlace(t.name, name));
 
+function townBuildingBusiness(s: State, building: TownBuilding) {
+  const ref = building.business;
+  return ref ? s.businesses.find((business) => business.id === ref.id
+    && (!ref.branchId || business.franchise?.sites.some((branch) => branch.id === ref.branchId))) : undefined;
+}
+
+export function townBusinessSites(s: State) {
+  return (s.towns ?? []).flatMap((town) => town.buildings.flatMap((building) => {
+    const business = townBuildingBusiness(s, building);
+    return business ? [{ town, building, business }] : [];
+  }));
+}
+
+export const linkTownBusiness = act((d, _ctx, townName: string, buildingId: string, businessId?: string, branchId?: string) => {
+  const town = townNamed(d, townName);
+  const building = town?.buildings.find((entry) => entry.id === buildingId);
+  if (!building || !town) return;
+  if (!businessId) {
+    delete building.business;
+    return;
+  }
+  const business = d.businesses.find((entry) => entry.id === businessId);
+  if (!business || business.building) return;
+  const site = business.franchise?.sites.find((branch) => branch.id === branchId);
+  if (branchId && !site) return;
+  const headquarters = business.franchise?.sites[0]?.id;
+  const location = branchId ?? headquarters;
+  if (townBusinessSites(d).some((entry) => entry.building !== building && entry.business.id === business.id
+    && (entry.building.business?.branchId ?? headquarters) === location)) return;
+  building.business = { id: business.id, branchId };
+  log(d, `${building.name} in ${town.name} uses the ledger for ${site?.name ?? business.name}.`);
+});
+
+export const addTownHook = act((d, _ctx, townName: string, hook: Omit<TownHook, 'id' | 'deadlineId' | 'completed'>, deadlineDays: number = 0) => {
+  const town = townNamed(d, townName);
+  if (!town || !d.dungeons?.some((dungeon) => dungeon.id === hook.dungeonId) || !hook.issuer.trim() || !hook.objective.trim()
+    || !Number.isFinite(hook.miles) || hook.miles <= 0 || !Number.isFinite(hook.rewardGp) || hook.rewardGp < 0
+    || !Number.isSafeInteger(deadlineDays) || deadlineDays < 0) return;
+  const id = uid();
+  const at = absNow(d) + deadlineDays * MIN_PER_DAY;
+  if (!Number.isSafeInteger(at)) return;
+  const entry: TownHook = { ...hook, issuer: hook.issuer.trim(), objective: hook.objective.trim(), id };
+  if (deadlineDays) {
+    entry.deadlineId = uid();
+    (d.campaignDeadlines ??= []).push({ id: entry.deadlineId, warning: `${town.name}: the deadline for ${entry.issuer}’s request has arrived. ${entry.objective}`, outcome: '', at, pause: false });
+  }
+  (town.hooks ??= []).push(entry);
+  log(d, `${entry.issuer} of ${town.name} offers a job: ${entry.objective}`);
+});
+
+export const completeTownHook = act((d, _ctx, townName: string, id: string) => {
+  const town = currentTown(d);
+  const hook = town && samePlace(town.name, townName) && town.hooks?.find((entry) => entry.id === id);
+  if (!hook || hook.completed) return;
+  hook.completed = true;
+  const deadline = d.campaignDeadlines?.find((entry) => entry.id === hook.deadlineId && !entry.ruling);
+  if (deadline) deadline.ruling = 'foiled';
+  if (hook.rewardGp) receiveGold(d, [], hook.rewardGp, `${hook.issuer}’s reward`);
+  log(d, `The party reports back to ${hook.issuer}. Job complete.`, 'good');
+});
+
 /** Open providers in the party's current town. */
 export function townProviders(s: State, types: readonly string[]) {
-  return currentTown(s)?.buildings.filter((b) => types.includes(b.type) && buildingOpen(s, b.type)) ?? [];
+  return currentTown(s)?.buildings.filter((b) => types.includes(b.type) && townBuildingOpen(s, b)) ?? [];
+}
+
+function townBuildingOpen(s: State, building: TownBuilding): boolean {
+  if (!buildingOpen(s, building.type)) return false;
+  const business = townBuildingBusiness(s, building);
+  if (!business) return !building.business;
+  const facility = building.business?.branchId ? business.franchise?.sites.find((site) => site.id === building.business?.branchId)?.facilitySite
+    : business.facilitySite;
+  return !business.building && (!facility || mayOperateFacility(s, facility));
 }
 
 function buildingOpen(s: State, type: string): boolean {
@@ -10610,7 +10891,7 @@ function buildingOpen(s: State, type: string): boolean {
 
 export function localShop(s: State): Town | undefined {
   const town = currentTown(s);
-  return town && { ...town, buildings: town.buildings.filter((b) => buildingOpen(s, b.type)) };
+  return town && { ...town, buildings: town.buildings.filter((b) => townBuildingOpen(s, b)) };
 }
 
 export function localBuyers(s: State, item: Parameters<typeof townBuyers>[1]) {
@@ -10697,7 +10978,7 @@ export const cancelBrelishRoute = act((d, _ctx) => {
 export function canRideBrelishRoute(s: State): boolean {
   const ticket = s.passage;
   const route = BRELAND_ROUTES.find((entry) => entry.id === ticket?.routeId);
-  return !!route && !!ticket && route.from === brelishLocality(s) && ticket.departure >= absNow(s)
+  return !s.travel.destination && !!route && !!ticket && route.from === brelishLocality(s) && ticket.departure >= absNow(s)
     && adventurers(s).length > 0 && adventurers(s).every((c) => ticket.passengerIds.includes(c.id));
 }
 
@@ -10725,7 +11006,11 @@ export const rideBrelishRoute = act((d, ctx) => {
 /** Rolls up the settlement the party is in (2024 DMG Settlement Tables), replacing any earlier roll for it. */
 export const rollTown = act((d, ctx, size: Settlement, water: boolean) => {
   const name = d.place.name.trim() || 'the settlement';
+  const previous = townNamed(d, name);
   const town = generateTown(name, size, water, ctx.rng);
+  if (previous?.hooks) town.hooks = previous.hooks;
+  const premises = previous?.buildings.filter((building) => building.business) ?? [];
+  if (premises.length) town.buildings = sortBuildings([...town.buildings, ...premises]);
   d.towns = [...(d.towns ?? []).filter((t) => !samePlace(t.name, name)), town];
   d.place.settlement = true;
   log(d, `${arrivalLine(town)} ${town.buildings.length} places of note.`, 'info');

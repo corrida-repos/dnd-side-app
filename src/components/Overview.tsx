@@ -1,13 +1,11 @@
 import { formatClockText } from '../rules/calendar';
 import { MeasureInput, useUnits } from './Measurements';
-import { CARTOGRAPHER_TOOL } from '../rules/mapCommissions';
-import { carriesTool, proficientWith, toolReadiness } from '../rules/gear';
-import { samePlace } from '../rules/notoriety';
 import { MapCommissionsCard } from './MapCommissionsCard';
 import { ArtCard } from './ArtCard';
 import { BrelandCard } from './Breland';
 import { DANGER, DANGERS, type Danger } from '../rules/encounters';
 import { useState } from 'react';
+import { DUNGEON_THEMES, type DungeonTheme } from '../rules/dungeonGenerator';
 import { useGame, dispatch, edit } from '../state/store';
 import * as E from '../state/engine';
 import { attentionItems } from './attention';
@@ -20,7 +18,7 @@ import { Card, Meter, Num, Pill, Rule, Select, Text, Toggle } from './common';
 import { Debuffs } from './Debuffs';
 import { focusOn } from './focus';
 import { groupLog, senseText } from './senseView';
-import type { Pace, Shelter, WaterQuality } from '../state/types';
+import type { Pace, Shelter, TravelTarget, WaterQuality } from '../state/types';
 import { TERRAIN, TERRAIN_FOR_CLIMATE, maxPaceFor, type TerrainType } from '../rules/terrain';
 import { readSky, rangeLabel } from '../rules/skyclock';
 import { DEEP_SNOW_IN, groundDifficulty, OBSTACLES } from '../rules/ground';
@@ -28,7 +26,6 @@ import { WaysAround } from './WaysAround';
 import type { TopicId } from '../rules/shortcuts';
 import { CARTOGRAPHER, IMPROVISED_MAP_DC, IMPROVISED_STARGAZE_DC, MAP_DC, NAVIGATOR, STARGAZE_DC, mapName } from '../rules/tools';
 import { canTravelAboard, transportMode } from '../rules/containers';
-import { CHART_DC } from '../rules/uncharted';
 
 /**
  * The DM's dashboard, in the order play needs it: what is waiting on you, how the party is doing,
@@ -47,14 +44,15 @@ export function Overview() {
   );
 }
 
-/** Getting from place to place: the travel controls, journey stages and where the party is. */
+/** Destination, movement, and events on the road. */
 export function TravelTab() {
   return (
     <div className="grid">
-      <BrelandCard />
+      <TravelDestinationCard />
       <TravelCard />
       <PlaceCard />
-      <JourneyCard />
+      <RecentLog />
+      <BrelandCard />
       <MapCommissionsCard />
       <ArtCard />
     </div>
@@ -559,6 +557,104 @@ function PartyStatusCard() {
   );
 }
 
+function TravelDestinationCard() {
+  const { measure } = useUnits();
+  const s = useGame();
+  const trip = s.travel.destination;
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<TravelTarget['kind']>('outdoors');
+  const [miles, setMiles] = useState(12);
+  const [dungeonId, setDungeonId] = useState('');
+  const [siteName, setSiteName] = useState('');
+  const [theme, setTheme] = useState<DungeonTheme>('caverns');
+  const dungeon = s.dungeons?.find((entry) => entry.id === dungeonId) ?? s.dungeons?.[0];
+  const target: TravelTarget | undefined = kind === 'dungeon'
+    ? dungeon && { kind, dungeonId: dungeon.id }
+    : name.trim() ? { kind, name: name.trim() } : undefined;
+  if (!trip) return (
+    <Card title="Travel destination">
+      <form className="form-row" onSubmit={(event) => {
+        event.preventDefault();
+        if (target) dispatch((d, ctx) => E.startTravel(d, ctx, target, miles));
+      }}>
+        <Select label="Destination type" value={kind} onChange={setKind} options={[
+          { value: 'outdoors', label: 'Outdoor location' }, { value: 'town', label: 'Settlement' }, { value: 'dungeon', label: 'Saved dungeon' },
+        ]} />
+        {kind === 'dungeon'
+          ? <Select label="Dungeon" value={dungeon?.id ?? ''} onChange={setDungeonId} options={s.dungeons?.length
+            ? s.dungeons.map((entry) => ({ value: entry.id, label: entry.name }))
+            : [{ value: '', label: 'No saved dungeons' }]} />
+          : <Text label="Destination" value={name} onChange={setName} />}
+        {kind === 'town' && !!s.towns?.length && <Select label="Use a saved settlement" value={s.towns.some((town) => town.name === name) ? name : ''} onChange={setName}
+          options={[{ value: '', label: 'Enter a settlement name' }, ...s.towns.map((town) => ({ value: town.name, label: town.name }))]} />}
+        <MeasureInput label="Distance" unit="miles" value={miles} onChange={setMiles} min={0.01} step="any" />
+        <button className="primary" type="submit" disabled={!target || !Number.isFinite(miles) || miles <= 0 || E.waitingForDeadline(s)}>Set out</button>
+      </form>
+    </Card>
+  );
+  return (
+    <Card title={`Travelling to ${trip.name}`}>
+      <p><b>{measure(+trip.remainingMiles.toFixed(2), 'miles')}</b> remaining of {measure(trip.miles, 'miles')}.</p>
+      {trip.discovery ? <>
+        <p>Found along the way: <b>{trip.discovery.name}</b></p>
+        <div className="btn-row">
+          <button className="primary" disabled={E.waitingForDeadline(s)} onClick={() => dispatch((d, ctx) => E.decideTravelDiscovery(d, ctx, true))}>Stop and explore</button>
+          <button disabled={E.waitingForDeadline(s)} onClick={() => dispatch((d, ctx) => E.decideTravelDiscovery(d, ctx, false))}>Pass by</button>
+        </div>
+      </> : <>
+        <div className="btn-row">
+          <button onClick={() => dispatch((d, ctx) => E.setAdventureState(d, ctx, 'nature'))}>Stop to camp</button>
+          <button className="ghost" onClick={() => dispatch(E.stopTravel)}>End trip here</button>
+        </div>
+        <details>
+          <summary>Record a dungeon found on the road</summary>
+          <form className="form-row" onSubmit={(event) => {
+            event.preventDefault();
+            dispatch((d, ctx) => E.recordTravelDiscovery(d, ctx, siteName, theme));
+            setSiteName('');
+          }}>
+            <Text label="Site name" value={siteName} onChange={setSiteName} />
+            <Select label="Dungeon type" value={theme} onChange={setTheme}
+              options={(Object.keys(DUNGEON_THEMES) as DungeonTheme[]).map((value) => ({ value, label: DUNGEON_THEMES[value].name }))} />
+            <button type="submit" disabled={!siteName.trim()}>Record discovery</button>
+          </form>
+        </details>
+      </>}
+    </Card>
+  );
+}
+
+function TravelObstacles() {
+  const s = useGame();
+  const { measureText } = useUnits();
+  const [name, setName] = useState(OBSTACLES[0].name);
+  const [leaderId, setLeaderId] = useState('');
+  const [bonus, setBonus] = useState(0);
+  const obstacles = s.travel.destination?.obstacles ?? [];
+  const preset = OBSTACLES.find((entry) => entry.name === name) ?? OBSTACLES[0];
+  const people = s.characters.filter((c) => E.alive(c) && E.mountWithParty(c) && !c.dying && !c.stable);
+  const leader = people.find((person) => person.id === leaderId)?.id ?? people[0]?.id ?? '';
+  return <details>
+    <summary>Road obstacles{obstacles.length ? ` (${obstacles.filter((obstacle) => !obstacle.resolved).length} open)` : ''}</summary>
+    <div className="form-row">
+      <Select label="Obstacle" value={name} onChange={setName} options={OBSTACLES.map((entry) => entry.name)} />
+      <button onClick={() => dispatch((d, ctx) => E.addObstacle(d, ctx, null, preset))}>Add obstacle</button>
+    </div>
+    <p className="small muted">{measureText(preset.note)}</p>
+    {!!obstacles.length && <>
+      <div className="form-row">
+        <Select label="Lead character" value={leader} onChange={setLeaderId} options={people.map((person) => ({ value: person.id, label: person.name }))} />
+        <Num label="Check bonus" value={bonus} onChange={setBonus} width={3} />
+      </div>
+      {obstacles.map((obstacle) => <div key={obstacle.id} className="btn-row tight">
+        <span>{obstacle.name} · {obstacle.check} DC {obstacle.dc}{obstacle.group ? ' (group)' : ''}</span>
+        {obstacle.resolved ? <Pill tone={obstacle.resolved === 'passed' ? 'good' : 'warn'}>{obstacle.resolved}</Pill>
+          : <button disabled={!leader || E.waitingForDeadline(s)} onClick={() => dispatch((d, ctx) => E.resolveObstacle(d, ctx, null, obstacle.id, bonus, leader))}>Attempt</button>}
+      </div>)}
+    </>}
+  </details>;
+}
+
 function TravelCard() {
   const { measure, measureText } = useUnits();
   const s = useGame();
@@ -591,7 +687,8 @@ function TravelCard() {
   const hasMap = E.partyHasMapHere(s);
   const stars = E.starsVisible(s);
   const p = PACES[pace];
-  const miles = hours * p.mph * (difficult ? 0.5 : 1);
+  const distance = s.travel.destination?.remainingMiles ?? Infinity;
+  const miles = Math.min(distance, hours * p.mph * (difficult ? 0.5 : 1));
   const counted = s.travel.hoursToday + hours * (s.place.altitudeFt >= 10000 ? 2 : 1);
   return (
     <Card title="Travel" actions={<button className="small ghost" onClick={() => goTo('storage')}>Manage transport</button>}>
@@ -626,7 +723,7 @@ function TravelCard() {
       {groundDifficulty(s.place.ground, s.place.goodRoad) && !vesselId && !flying && <p className="small warn-text">The ground ({groundDifficulty(s.place.ground, s.place.goodRoad)}) makes this Difficult Terrain: half speed (table rule).</p>}
       {(s.place.ground?.snowIn ?? 0) > 0 && !groundDifficulty(s.place.ground, s.place.goodRoad) && <p className="small muted">{measure(s.place.ground!.snowIn, 'in')} of snow on the ground (Difficult Terrain at {measure(DEEP_SNOW_IN, 'in')}).</p>}
       {slow.length > 0 && !vesselId && <p className="small warn-text">{slow.join(', ')} {slow.length > 1 ? 'are' : 'is'} at half Speed or less (load or Exhaustion): the party must travel at a Slow pace.</p>}
-      {vessel && vesselPace ? <p className="small">About <b>{measure(+(hours * vesselPace.mph).toFixed(1), 'miles')}</b> aboard {vessel.name}{vesselPace.note ? ` · ${measureText(vesselPace.note)}` : ''}.</p> : <p className="small">
+      {vessel && vesselPace ? <p className="small">About <b>{measure(+Math.min(distance, hours * vesselPace.mph).toFixed(2), 'miles')}</b> aboard {vessel.name}{vesselPace.note ? ` · ${measureText(vesselPace.note)}` : ''}.</p> : <p className="small">
         {measureText(p.note)}. About <b>{measure(+miles.toFixed(1), 'miles')}</b>. {s.travel.hoursToday} travel hour(s) since the last Long Rest
         {s.settings.forcedMarch && counted > 8 && (
           <span className="bad-text">
@@ -711,8 +808,8 @@ function TravelCard() {
       {roadProjects.length > 0 && <Select label="Art during travel" value={artProjectId} onChange={setRoadArt}
         options={[{ value: '', label: 'No project' }, ...roadProjects.map((p) => ({ value: p.id, label: `${p.title} · ${E.charById(s, p.artistId)?.name}` }))]} />}
       <div className="btn-row">
-        <button className="primary" onClick={() => dispatch((st, c) => E.travel(st, c, { hours, pace, difficult, foragerIds: foragers, navigatorId: navigator || null, gallop, vesselId: vesselId || null, flying, againstWind, downstream, artProjectId }))}>
-          Travel {hours} h
+        <button className="primary" disabled={!s.travel.destination || !!s.travel.destination.discovery || E.waitingForDeadline(s)} onClick={() => dispatch((st, c) => E.travel(st, c, { hours: Math.max(1, Math.min(24, hours)), pace, difficult, foragerIds: foragers, navigatorId: navigator || null, gallop, vesselId: vesselId || null, flying, againstWind, downstream, artProjectId }))}>
+          Travel up to {Math.max(1, Math.min(24, hours))} h
         </button>
         <button className="ghost" onClick={() => edit((d) => ((d.travel.hoursToday = 0), (d.travel.milesToday = 0)))}>
           Reset travel day
@@ -730,131 +827,7 @@ function TravelCard() {
         </button>
       </div>
       <WaysAround topic={['march', 'lost']} />
-    </Card>
-  );
-}
-
-function JourneyCard() {
-  const { measure, amount } = useUnits();
-  const s = useGame();
-  const [name, setName] = useState('');
-  const [miles, setMiles] = useState(24);
-  const [terrain, setTerrain] = useState<TerrainType>(s.place.terrain);
-  const [onRoute, setOnRoute] = useState(true);
-  const [goodRoad, setGoodRoad] = useState(true);
-  const [difficult, setDifficult] = useState(false);
-  const [uncharted, setUncharted] = useState(false);
-  const [pace, setPace] = useState<Pace>('normal');
-  const [camp, setCamp] = useState(true);
-  const [vesselId, setVesselId] = useState('');
-  const [mapperId, setMapperId] = useState('');
-  const unchartedOn = s.settings.unchartedLand;
-  const cartographers = s.characters.filter((c) => E.canWorkOnProject(c) && carriesTool(c, CARTOGRAPHER_TOOL))
-    .sort((a, b) => toolReadiness(b, CARTOGRAPHER_TOOL) - toolReadiness(a, CARTOGRAPHER_TOOL));
-  const vessels = s.stashes.filter(canTravelAboard);
-  const left = s.journey.filter((x) => !x.done);
-  const canChart = left.some((stage) => (unchartedOn && stage.uncharted) ||
-    (s.settings.mapCommissionWork && s.mapCommissions.some((order) => !order.delivered && samePlace(order.route, stage.name))));
-  return (
-    <Card title="Journey">
-      {s.journey.length === 0 && <p className="muted small">Plan a trip in stages: each has a distance and a terrain, and runs day by day until it&apos;s done.</p>}
-      <ul className="plain">
-        {s.journey.map((st) => (
-          <li key={st.id} className="facility">
-            <div className="armor-row">
-              <span>
-                <b>{st.name}</b>{' '}
-                <span className="muted small">
-                  {unchartedOn && st.uncharted && !st.done ? `about ${measure(st.miles, 'miles')}` : measure(unchartedOn && st.uncharted && st.trueMiles ? st.trueMiles : st.miles, 'miles')} · {TERRAIN[st.terrain].label}
-                  {unchartedOn && st.uncharted ? (E.partyHasMapOf(s, st.name) ? ', charted' : ', uncharted') : ''}
-                  {st.onRoute ? ', on a road or river' : ''}
-                  {st.goodRoad ? ', good road' : ''}
-                  {st.difficult ? ', difficult' : ''}
-                </span>{' '}
-                {st.done ? <Pill tone="good">Done</Pill> : null}
-              </span>
-              <span className="btn-row tight">
-                {!st.done && (
-                  <button className="small primary" onClick={() => dispatch((st2, cx) => E.runStage(st2, cx, st.id, { pace, foragerIds: s.travel.foragerIds ?? [], navigatorId: s.travel.navigatorId, vesselId: vesselId || null, mapperId: mapperId || null }, camp))}>
-                    Run stage
-                  </button>
-                )}
-                <button className="ghost tiny" aria-label={`Remove ${st.name}`} onClick={() => edit((d) => void (d.journey = d.journey.filter((x) => x.id !== st.id)))}>
-                  ✕
-                </button>
-              </span>
-            </div>
-            {!st.done && st.milesDone > 0 && (
-              <div className="small">
-                {unchartedOn && st.uncharted ? (
-                  <>
-                    {measure(st.milesDone, 'miles')} so far of about {measure(st.miles, 'miles')}
-                    {st.milesDone >= st.miles ? ' (further than the party guessed)' : ''}
-                  </>
-                ) : (
-                  <>
-                    <Meter value={st.milesDone} max={st.miles} tone="good" /> {amount(st.milesDone, 'miles')}/{measure(st.miles, 'miles')}
-                  </>
-                )}
-              </div>
-            )}
-            {!st.done && <StageObstacles stageId={st.id} />}
-          </li>
-        ))}
-      </ul>
-      {left.length > 0 && (
-        <div className="form-row">
-          <Select
-            label="Pace"
-            value={pace}
-            onChange={setPace}
-            options={[
-              { value: 'slow', label: 'Slow' },
-              { value: 'normal', label: 'Normal' },
-              { value: 'fast', label: 'Fast' },
-            ]}
-          />
-          {vessels.length > 0 && <Select label="Aboard" value={vesselId} onChange={setVesselId} options={[{ value: '', label: 'On foot or mounted' }, ...vessels.map((v) => ({ value: v.id, label: `${v.name}${v.location ? ` · ${v.location}` : ''}` }))]} />}
-          <Toggle checked={camp} onChange={setCamp} label="Camp each night (eat, drink, Long Rest)" />
-          {canChart && (
-            <Select
-              label="Charts the way"
-              value={mapperId}
-              onChange={setMapperId}
-              options={[{ value: '', label: 'Nobody' }, ...cartographers.map((c) => ({ value: c.id, label: `${c.name} · carries Cartographer’s Tools${proficientWith(c, CARTOGRAPHER_TOOL) ? ' · proficient' : ''}` }))]}
-            />
-          )}
-        </div>
-      )}
-      <details>
-        <summary>Add a stage</summary>
-        <div className="form-row">
-          <Text label="Stage" value={name} onChange={setName} placeholder="e.g. Through the Mournland edge" />
-          <MeasureInput unit="miles" label="Distance" value={miles} onChange={(v) => setMiles(Math.max(1, v))} min={1} width={4} />
-          <Select label="Terrain" value={terrain} onChange={setTerrain} options={(Object.keys(TERRAIN) as TerrainType[]).map((k) => ({ value: k, label: TERRAIN[k].label }))} />
-        </div>
-        <div className="chips">
-          <Toggle checked={onRoute} onChange={setOnRoute} label="On a road, river or landmark" />
-          <Toggle checked={goodRoad} onChange={setGoodRoad} label="Good road" />
-          <Toggle checked={difficult} onChange={setDifficult} label="Difficult Terrain" />
-          {unchartedOn && <Toggle checked={uncharted} onChange={setUncharted} label="Uncharted (the distance is only a guess)" />}
-        </div>
-        <button
-          onClick={() => {
-            edit((d) => void d.journey.push({ id: Math.random().toString(36).slice(2), name: name.trim() || `Stage ${d.journey.length + 1}`, miles, terrain, onRoute, goodRoad, difficult, milesDone: 0, done: false, notes: '', ...(unchartedOn && uncharted ? { uncharted: true } : {}) }));
-            setName('');
-          }}
-        >
-          Add stage
-        </button>
-      </details>
-      <Rule>Each day of a stage the party travels up to 8 hours (vessels sail around the clock), with one navigation check, then camps if you choose. Food and water are used each day, and the weather, hazards and Exhaustion all apply.</Rule>
-      {unchartedOn && (
-        <Rule>
-          Table rule: on an uncharted stage the distance is the party&apos;s guess. The real distance is rolled when they set out (it can be up to half as far again) and learned on arrival, so pack spare food. A mapper with Cartographer&apos;s Tools, not travelling at a Fast pace, makes a Wisdom check (DC {CHART_DC}) on arrival to chart the way: the Map gives +5 to find it next time (2024 PHB).
-        </Rule>
-      )}
-      <WaysAround topic={['tracking', 'march']} />
+      {s.travel.destination && <TravelObstacles />}
     </Card>
   );
 }
@@ -867,14 +840,15 @@ function MapLine() {
   const tooled = pcs.filter((c) => c.inventory.some((i) => CARTOGRAPHER.test(i.name)));
   const whoId = pcs.find((c) => c.id === who)?.id ?? tooled[0]?.id ?? pcs[0]?.id ?? '';
   const hasTools = tooled.some((c) => c.id === whoId);
-  if (E.partyHasMapHere(s)) return <p className="small good-text">The party carries a {mapName(s.place.name)}: +5 to Survival checks to find the way here (2024 PHB).</p>;
+  const name = mapName(s.travel.destination?.name ?? s.place.name);
+  if (E.partyHasMapHere(s)) return <p className="small good-text">The party carries a {name}: +5 to Survival checks to find the way here (2024 PHB).</p>;
   if (!hasTools && !s.settings.improvised) return null;
   return (
     <div className="btn-row tight">
       <Select label="Map maker" value={whoId} onChange={setWho} options={pcs.map((c) => ({ value: c.id, label: `${c.name}${tooled.includes(c) ? " (Cartographer's Tools)" : ''}` }))} />
       <Num label="Wis bonus" value={bonus} onChange={(v) => setBonus(Math.round(v))} width={2} />
       <button className="small" onClick={() => dispatch((st, cx) => E.draftMap(st, cx, whoId, hasTools, bonus))}>
-        Draft a {mapName(s.place.name)} ({hasTools ? `Cartographer's Tools, DC ${MAP_DC}, 1 h` : `paper and charcoal, DC ${IMPROVISED_MAP_DC}, 2 h`})
+        Draft a {name} ({hasTools ? `Cartographer's Tools, DC ${MAP_DC}, 1 h` : `paper and charcoal, DC ${IMPROVISED_MAP_DC}, 2 h`})
       </button>
     </div>
   );
@@ -968,52 +942,5 @@ function RecentLog() {
         {!s.log.length && <li className="muted">Nothing has happened yet. Advance time, travel or rest to begin.</li>}
       </ul>
     </Card>
-  );
-}
-
-function StageObstacles({ stageId }: { stageId: string }) {
-  const { measureText } = useUnits();
-  const s = useGame();
-  const st = s.journey.find((x) => x.id === stageId)!;
-  const [preset, setPreset] = useState(OBSTACLES[0].name);
-  const [bonus, setBonus] = useState(0);
-  const [leader, setLeader] = useState('');
-  const people = s.characters.filter((c) => E.alive(c));
-  const leaderId = people.find((c) => c.id === leader)?.id ?? people[0]?.id ?? '';
-  const obs = st.obstacles ?? [];
-  const p = OBSTACLES.find((x) => x.name === preset)!;
-  return (
-    <details className="add-facility">
-      <summary className="small">Obstacles{obs.length ? ` (${obs.filter((o) => !o.resolved).length} to resolve)` : ''}</summary>
-      <ul className="plain small">
-        {obs.map((o) => (
-          <li key={o.id} className="btn-row tight">
-            <b>{o.name}</b> · {o.check} DC {o.dc}
-            {o.group ? ' (group)' : ''}
-            {o.resolved ? (
-              <Pill tone={o.resolved === 'passed' ? 'good' : 'bad'}>{o.resolved === 'passed' ? 'Passed' : 'Failed'}</Pill>
-            ) : (
-              <>
-                {!o.group && <Select value={leaderId} onChange={setLeader} options={people.map((c) => ({ value: c.id, label: c.name }))} />}
-                <Num value={bonus} onChange={setBonus} width={3} label="Bonus" />
-                <button className="small" onClick={() => dispatch((st2, cx) => E.resolveObstacle(st2, cx, st.id, o.id, bonus, leaderId))}>
-                  Attempt
-                </button>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-      <div className="btn-row tight">
-        <Select value={preset} onChange={setPreset} options={OBSTACLES.map((x) => x.name)} />
-        <button className="small" onClick={() => dispatch((st2, cx) => E.addObstacle(st2, cx, st.id, { name: p.name, check: p.check, dc: p.dc, group: p.group, consequence: p.consequence, amount: p.amount, condition: p.condition, minutes: p.minutes }))}>
-          Add obstacle
-        </button>
-      </div>
-      <p className="small muted">
-        {measureText(p.note)} Failure: {p.consequence === 'delay' ? `${p.amount} hours lost` : p.consequence === 'exhaustion' ? `${p.amount} Exhaustion level(s) each` : p.consequence === 'damage' ? `${p.amount} damage each` : `${p.condition}${p.minutes ? '' : ' until removed by magic'}`}.
-      </p>
-      <Rule>2024 DMG journey challenges: get past an obstacle with a good plan or a check; failure costs time, Exhaustion, damage or a condition. Group checks pass when at least half succeed. DCs and consequences are table rules.</Rule>
-    </details>
   );
 }

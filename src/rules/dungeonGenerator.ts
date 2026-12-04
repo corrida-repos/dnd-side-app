@@ -1,6 +1,8 @@
 import { die, type Rng } from './dice';
 import { DUNGEON_TRAPS, type DungeonTrap } from './dungeon';
 import type { HazardId } from './hazards';
+import type { EncounterResult } from './encounters';
+import type { TreasureRoll } from './treasure';
 
 export const DUNGEON_THEMES = {
   tomb: { name: 'Buried tomb', quirk: 'The builders hid a second route for funerary processions.', rooms: ['Embalming chamber', 'Family crypt', 'Offering hall', 'Ossuary', 'Mourning chapel'], goal: 'Recover a sealed burial relic.' },
@@ -30,6 +32,10 @@ export interface DungeonRoom {
   trap?: DungeonTrap;
   hazard?: HazardId;
   occupants?: string;
+  stockedEncounter?: EncounterResult;
+  encounterId?: string;
+  encounterResolved?: boolean;
+  loot?: { treasure?: TreasureRoll; claimed: boolean };
   detail?: string;
   visited?: boolean;
   notes?: string;
@@ -76,7 +82,7 @@ const TRAPS = Object.keys(DUNGEON_TRAPS) as DungeonTrap[];
 const DIRECTIONS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 const random = <T>(rng: Rng, items: readonly T[]): T => items[die(items.length, rng) - 1];
 
-export function generateDungeon(rng: Rng, id: string, name: string, theme: DungeonTheme, size: number, stockCreature: () => string | undefined): Dungeon {
+export function generateDungeon(rng: Rng, id: string, name: string, theme: DungeonTheme, size: number, stockCreature: () => string | EncounterResult | undefined): Dungeon {
   const definition = DUNGEON_THEMES[theme];
   const count = Number.isFinite(size) ? Math.min(20, Math.max(4, Math.floor(size))) : 8;
   const start = die(10, rng);
@@ -99,12 +105,14 @@ export function generateDungeon(rng: Rng, id: string, name: string, theme: Dunge
     const [, roomShape, w, l] = CHAMBERS.find(([ceiling]) => chamberRoll <= ceiling)!;
     const stockRoll = die(100, rng);
     const [, stock, treasure] = STOCK.find(([ceiling]) => stockRoll <= ceiling)!;
+    const occupants = stock === 'Dominant inhabitant' || stock === 'Ally or pet' || stock === 'Wandering creature' ? stockCreature() : undefined;
     const room: DungeonRoom = {
       id: rooms.length + 1, x: edge.x, y: edge.y, name: random(rng, definition.rooms),
       shape: roomShape, width: w, length: l, stock, treasure,
       trap: stock === 'Trap' ? random(rng, TRAPS) : undefined,
       hazard: stock === 'Hazard' ? random(rng, HAZARDS) : undefined,
-      occupants: stock === 'Dominant inhabitant' || stock === 'Ally or pet' || stock === 'Wandering creature' ? stockCreature() : undefined,
+      occupants: typeof occupants === 'string' ? occupants : occupants?.summary,
+      stockedEncounter: typeof occupants === 'object' ? occupants : undefined,
       detail: stock === 'Obstacle' ? 'Rubble blocks the easiest route through the chamber.'
         : stock === 'Trick' ? 'An apparent exit is an illusion. Its reflection shows a clue to the real way through.'
           : die(6, rng) <= 2 ? random(rng, FEATURES) : undefined,

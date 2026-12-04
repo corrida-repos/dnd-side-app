@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { RIVAL_IDEAS, RIVAL_PROMPTS, RIVAL_SCOPES, type RivalMoveMode, type RivalScope } from '../rules/rivals';
-import { addRival, recordRivalMove } from '../state/engine';
+import { addRival, recordRivalMove, townBusinessSites } from '../state/engine';
 import { dispatch, edit, useGame } from '../state/store';
 import type { Rival } from '../state/types';
 import { campaignTime } from './CampaignDeadlines';
-import { Card, Pill, Rule, Select, Text } from './common';
+import { Card, Pill, Rule, Select, Text, Toggle } from './common';
 import { NpcProfile } from './NpcProfile';
 
 const SCOPES = (Object.keys(RIVAL_SCOPES) as RivalScope[]).map((value) => ({ value, label: RIVAL_SCOPES[value] }));
@@ -38,6 +38,10 @@ function RivalCard({ rival }: { rival: Rival }) {
   const [text, setText] = useState('');
   const [mode, setMode] = useState<RivalMoveMode>('background');
   const [outcome, setOutcome] = useState('');
+  const [buildingId, setBuildingId] = useState('');
+  const [sabotage, setSabotage] = useState(false);
+  const sites = townBusinessSites(s);
+  const targeted = sites.find((site) => site.building.id === buildingId);
   const scope = rival.scope ?? 'personal';
   const actions = (rival.plans.some((p) => p.trim()) ? rival.plans : RIVAL_PROMPTS[scope]).filter((p) => p.trim());
   const set = (patch: Partial<Rival>) => edit((d) => {
@@ -67,15 +71,22 @@ function RivalCard({ rival }: { rival: Rival }) {
         <summary>Bring a plan into play</summary>
         <form onSubmit={(event) => {
           event.preventDefault();
-          dispatch((st, ctx) => recordRivalMove(st, ctx, rival.id, text, mode, outcome));
+          dispatch((st, ctx) => recordRivalMove(st, ctx, rival.id, text, mode, outcome, targeted?.building.id, sabotage));
           setText('');
           setOutcome('');
+          setBuildingId('');
+          setSabotage(false);
         }}>
           <div className="form-row">
             <Select label="Use a plan or suggested move" value={actions.includes(text) ? text : ''} onChange={setText} options={[{ value: '', label: 'Write a move' }, ...[...new Set(actions)].map((value) => ({ value, label: value }))]} />
             <Text label="What happens" value={text} onChange={setText} wide />
             <Select label="How it appears" value={mode} onChange={setMode} options={[{ value: 'background', label: 'Background event' }, { value: 'scene', label: 'Direct scene' }]} />
             <Text label="Outcome or fallout (optional)" value={outcome} onChange={setOutcome} wide />
+            {!!sites.length && <Select label="Target business (optional)" value={targeted?.building.id ?? ''} onChange={(id) => { setBuildingId(id); setSabotage(false); }}
+              options={[{ value: '', label: 'Choose a location' }, ...sites.map(({ town, building, business }) => ({
+                value: building.id, label: `${building.name} · ${town.name} (${business.name})`,
+              }))]} />}
+            {targeted && <Toggle label="Apply sabotage (−10 on the next operating roll)" checked={sabotage} onChange={setSabotage} />}
             <button type="submit" disabled={!text.trim()}>Record rival’s move</button>
           </div>
         </form>

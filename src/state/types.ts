@@ -1,6 +1,6 @@
 import type { BastionBusinessSite } from '../rules/bastionBusiness';
 import type { RivalScope, RivalMove } from '../rules/rivals';
-import type { Dungeon } from '../rules/dungeonGenerator';
+import type { Dungeon, DungeonTheme } from '../rules/dungeonGenerator';
 import type { Franchise } from '../rules/franchise';
 import type { UnitSystem } from '../rules/units';
 import type { EncounterHandoff } from '../rules/encounterHandoff';
@@ -597,6 +597,8 @@ export interface Madness {
 }
 
 export interface Place {
+  dungeonId?: string;
+  dungeonApproach?: Pick<Place, 'terrain' | 'onRoute' | 'goodRoad'>;
   /** The party is stranded while stopped here, for random encounter checks. */
   encounterStuck?: boolean;
   encounterObviousSigns?: boolean;
@@ -1264,6 +1266,7 @@ export interface TameTarget {
 
 export interface Travel {
   pace: Pace;
+  destination?: TravelDestination;
   /** The navigator uses Navigator's Tools with Survival: Advantage (2024 PHB skill-and-tool rule). */
   navTools?: boolean;
   /** Zhentarim reconnaissance: Advantage on Survival to forage and navigate until the journey ends. */
@@ -1287,6 +1290,19 @@ export interface Travel {
   stageName?: string;
   /** Hours of hard travel toward the next point of gear wear (table rule). */
   wearHours?: number;
+}
+
+export type TravelTarget = { kind: 'outdoors' | 'town'; name: string } | { kind: 'dungeon'; dungeonId: string };
+
+export interface TravelDestination {
+  target: TravelTarget;
+  name: string;
+  miles: number;
+  remainingMiles: number;
+  obstacles?: Obstacle[];
+  discovery?: { name: string; theme: DungeonTheme };
+  seenSites?: string[];
+  roadBeforeDungeon?: Place;
 }
 
 export interface JourneyStage {

@@ -4,6 +4,7 @@ import { TERRAIN } from './terrain';
 import { SRD_CREATURES } from './encounterData';
 import { BOOK_CREATURES } from './bookData';
 import { die, rollExpr, type Rng } from './dice';
+import type { DungeonTheme } from './dungeonGenerator';
 
 // ---------------------------------------------------------------- danger and when to roll
 
@@ -276,6 +277,7 @@ export interface TableRow {
   to: number;
   kind: 'creature' | 'peaceful';
   text: string;
+  site?: { name: string; theme: DungeonTheme };
   creature?: EncounterCreature;
   count?: string;
   /** A leader's band: who follows and how many. */
@@ -294,16 +296,16 @@ export interface EncounterTable {
 }
 
 /** Non-hostile meetings and discoveries, written for this app. */
-const PEACEFUL: Record<TerrainType, string[]> = {
+const PEACEFUL: Record<TerrainType, (string | { text: string; site: NonNullable<TableRow['site']> })[]> = {
   arctic: ['A lone trapper hauling a sled of pelts, glad of company', 'An ice-locked campsite, long abandoned, with a few frozen supplies', 'A herd of caribou crossing the snowfield'],
   coastal: ['Fisherfolk mending nets, happy to trade news for coin', 'Wreckage washed ashore: planks, rope and a sealed cask', 'Smugglers who pretend to be fishing and want no trouble'],
   desert: ['A caravan resting at a well, wary but willing to trade', 'Sun-bleached bones of a great beast half buried in sand', 'A nomad scout who watches the party from a dune, then rides off'],
-  forest: ['Woodcutters or charcoal burners at work', 'A hunter’s shrine hung with antlers and feathers', 'A deer and fawn that bolt at the first sound'],
+  forest: ['Woodcutters or charcoal burners at work', { text: 'A hunter’s shrine conceals a staircase under its altar', site: { name: 'The Hunter’s Shrine', theme: 'temple' } }, 'A deer and fawn that bolt at the first sound'],
   grassland: ['Herders moving cattle to new pasture', 'Pilgrims walking to a distant shrine', 'A burned-out wagon, picked clean, with tracks leading away'],
-  hill: ['A shepherd and dogs on the slope above', 'An old cairn marking a forgotten grave', 'Prospectors who claim the next hill as theirs'],
+  hill: ['A shepherd and dogs on the slope above', { text: 'An old cairn marks a stone door into a burial mound', site: { name: 'The Old Cairn', theme: 'tomb' } }, 'Prospectors who claim the next hill as theirs'],
   mountain: ['A goat-herder’s hut with smoke from the chimney', 'A rockslide blocks the trail ahead', 'Climbers roped together, heading for the summit'],
-  swamp: ['An old woman poling a flat-bottomed boat, selling eel and herbs', 'A sunken shrine, its idol green with moss', 'Will-o’-the-wisp lights far off over the water (just marsh gas this time)'],
-  underdark: ['A deep gnome patrol that watches and does not approach', 'Glowing fungus fields humming with harmless insects', 'An abandoned mining camp with rusted tools'],
+  swamp: ['An old woman poling a flat-bottomed boat, selling eel and herbs', { text: 'A sunken shrine, its idol green with moss, has an opening below the steps', site: { name: 'The Sunken Shrine', theme: 'temple' } }, 'Will-o’-the-wisp lights far off over the water (just marsh gas this time)'],
+  underdark: ['A deep gnome patrol that watches and does not approach', 'Glowing fungus fields humming with harmless insects', { text: 'An abandoned mining camp overlooks the entrance to a mine', site: { name: 'The Abandoned Mine', theme: 'mine' } }],
   urban: ['A street festival or procession blocks the way', 'A pickpocket brushes past (DC 15 Perception to notice)', 'A town crier announcing a bounty'],
   waterborne: ['A merchant ship that hails for news', 'A pod of dolphins racing the bow', 'Floating wreckage and a survivor clinging to a spar'],
 };
@@ -492,7 +494,7 @@ export function buildTable(pool: EncounterCreature[], terrain: TerrainType, dang
   const signsOf = picked.length ? [...picked].sort((a, b) => b.score - a.score)[0].c : null;
   const entries: { weight: number; row: Omit<TableRow, 'from' | 'to'> }[] = [];
   const peacefulShare = picked.length ? info.peaceful : 1;
-  const peaceRows = [...peacefulTexts.map((t) => ({ kind: 'peaceful' as const, text: t })), ...(signsOf ? [{ kind: 'peaceful' as const, text: `Signs of ${plural(signsOf.name)}: ${signsFor(signsOf.type)}. They are near.` }] : [])];
+  const peaceRows = [...peacefulTexts.map((entry) => ({ kind: 'peaceful' as const, ...(typeof entry === 'string' ? { text: entry } : entry) })), ...(signsOf ? [{ kind: 'peaceful' as const, text: `Signs of ${plural(signsOf.name)}: ${signsFor(signsOf.type)}. They are near.` }] : [])];
   for (const r of peaceRows) entries.push({ weight: peacefulShare / peaceRows.length, row: r });
   // Native creatures turn up three times as often as travellers passing through.
   const totalWeight = picked.reduce((a, s) => a + s.h, 0) || 1;

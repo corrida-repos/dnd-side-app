@@ -18,7 +18,12 @@ export function commissionSource(s: State, route: string) {
 }
 
 export function commissionRoutes(s: State, town: string): string[] {
-  const routes = s.journey.map((stage) => stage.name.trim());
+  const routes = [
+    ...(s.travel.destination ? [s.travel.destination.name] : []),
+    ...(s.dungeons ?? []).map((site) => site.name),
+    ...(s.towns ?? []).filter((site) => !samePlace(site.name, town)).map((site) => site.name),
+    ...s.journey.map((stage) => stage.name.trim()),
+  ];
   for (const c of s.characters) {
     for (const item of c.inventory) {
       if (item.qty <= 0 || item.damaged || routes.some((route) => isMapOf(item.name, route))) continue;
